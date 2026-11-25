@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+build/
+esp32cam-target/build/
+
+# ESP-IDF generated & managed files
+esp32cam-target/managed_components/
+esp32cam-target/sdkconfig
+esp32cam-target/sdkconfig.old
+
+# GeaStack compiler generated C++ files
+esp32cam-target/main/generated/
+
+# Editor / OS files
+.vscode/
+.idea/
+.DS_Store
+*.log
+.env
+.env.*

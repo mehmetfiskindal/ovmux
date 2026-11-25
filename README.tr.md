@@ -1,0 +1,155 @@
+# ESP32-CAM Stream (GeaStack Embedded)
+
+[![Lisans: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Platform: ESP32-CAM](https://img.shields.io/badge/Platform-ESP32--CAM%20(AI--Thinker)-orange.svg)](#donanim-ve-pin-semasi)
+[![Framework: ESP-IDF](https://img.shields.io/badge/Framework-ESP--IDF-red.svg)](#gereksinimler)
+
+[English](README.md) | [Türkçe](README.tr.md) | [Hızlı Başvuru (Cheatsheet)](CHEATSHEET.md)
+
+Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaStack Embedded** (`geatsc`) ve **ESP-IDF** tabanlı WiFi canlı video & ses yayın yazılımı. Yüksek FPS MJPEG canlı akış, opsiyonel 3.5mm analog ses yakalama, MicroSD kayıt, dahili web kontrol paneli ve **YouTube Live / Twitch / Kick / Facebook Live** için Node.js + FFmpeg RTMP yayın köprüsü içerir.
+
+![ESP32-CAM Bağlantı ve Hızlı Başvuru Şeması](docs/esp32cam-cheatsheet.png)
+
+## Özellikler
+
+- **OV2640 Kamera (Yüksek FPS MJPEG)**: AI-Thinker ESP32-CAM pin düzeni, PSRAM çift tamponlu akış, adanmış Core-1 yayın sunucusu (`:81/stream`) ve anlık JPEG fotoğraf (`/capture`).
+- **Dahili Web Kontrol Paneli (`/`)**: Canlı önizleme, anlık çözünürlük/JPEG kalite ayarı, flaş LED kontrolü, MicroSD kayıt başlat/durdur ve kayıtlı dosyaları listeleme/indirme.
+- **MicroSD Kart (1-bit SDMMC)**:
+  - Açılışta `/sdcard/config.json` dosyasından WiFi SSID/şifre ve çalışma ayarlarını okur (bulamazsa `192.168.4.1` adresinde `ESP32CAM-GEA` SoftAP açar).
+  - `/sdcard/recordings/` altına `.mjpeg` video, `.wav` ses ve `.jpg` fotoğraf kaydeder.
+  - 1-bit SDMMC modu sayesinde `GPIO 4` (Flaş LED) ve `GPIO 12/13` pinleri boşta kalır.
+- **Popüler Platformlara RTMP Canlı Yayın (`npm run relay`)**: Klasik ESP32'de donanımsal H.264 kodlayıcı bulunmadığından, dahili FFmpeg köprüsü ESP32-CAM MJPEG akışını + sesi (PC/Bluetooth mikrofon veya ESP32 3.5mm girişi) gerçek zamanlı H.264 + AAC'ye çevirip doğrudan YouTube, Twitch, Kick, Facebook Live veya özel RTMP sunucularına gönderir.
+- **Opsiyonel 3.5mm Analog Ses Girişi**: ESP32 **ADC1 continuous DMA** (`ADC1_CHANNEL_5` / `GPIO 33`, WiFi ile çakışmaz) üzerinden 16 kHz 16-bit mono PCM/WAV ses akışı (`/audio`) ve yazılımsal DC-offset temizleme.
+
+## Donanım ve Pin Şeması
+
+| Bileşen | Pinler | Not |
+| --- | --- | --- |
+| **OV2640 Kamera** | AI-Thinker standart pinleri | 80 MHz PSRAM aktif |
+| **MicroSD (1-bit SDMMC)** | `CLK=14`, `CMD=15`, `D0=2` | FAT32 formatlı olmalı (exFAT desteklenmez) |
+| **Flaş LED** | `GPIO 4` | Web arayüzü veya `/api/flash` ile kontrol edilir |
+| **3.5mm Analog Ses (Opsiyonel)** | `GPIO 33` (`ADC1_CH5`) | 1.65V DC bias + 10uF kuplaj kondansatörü gerekir |
+| **UART0 (Programlama/Log)** | `U0T=1`, `U0R=3` | Yüklerken `IO0` → `GND` bağlı olmalı |
+
+### 3.5mm Analog Jack Bağlantısı (Opsiyonel)
+
+Klasik ESP32'de **WiFi açıkken ADC2 pinleri çalışmaz**; bu yüzden ses girişi mutlaka bir **ADC1** pinine bağlanmalıdır (`GPIO 33`, AI-Thinker kartın arkasındaki kırmızı LED direncinin pedi).
+
+> **Devre Uyarısı:** 3.5mm jack'tan gelen ses sinyali AC'dir (-V ile +V arası). ESP32 ADC pini yalnızca **0V – 3.3V** arası okur. Sesin kırpılmaması ve pinin zarar görmemesi için:
+> - **Sleeve (GND)** → ESP32-CAM `GND`
+> - **Tip (Sol/Mono Ses)** → `10uF` kuplaj kondansatörü → `GPIO 33`
+> - `GPIO 33` pinine `3.3V` ve `GND` arasından iki adet `10kΩ` dirençle **1.65V DC bias** verin (yazılımdaki yüksek geçiren filtre 1.65V DC bileşeni otomatik temizler).
+
+<details>
+<summary>3.5mm Jack Bağlantı Şemasını Göster</summary>
+
+![3.5mm Jack Bağlantı Şeması](docs/jack-3.5mm-wiring.jpg)
+
+</details>
+
+> **Not:** Varsayılan olarak dahili analog ADC ses pasiftir (`ESP32CAM_ENABLE_ANALOG_AUDIO` tanımlı değildir); böylece I2S0 tamamen kameraya ayrılır. RTMP yayınında `--mic pc` (bilgisayar/Bluetooth kulaklık mikrofonu) kullanılması önerilir.
+
+## Gereksinimler
+
+- **Node.js** 20+ ve **npm**
+- **ESP-IDF** (v5.x / v6.x) ve ayarlı `IDF_PATH` ortam değişkeni
+- **FFmpeg** (yalnızca `npm run relay` RTMP köprüsü için): `sudo apt install ffmpeg`
+- **USB-UART Adaptörü** (FTDI / CP2102 / ESP32-CAM-MB)
+
+## Kurulum ve Derleme
+
+```bash
+git clone https://github.com/mehmetfiskindal/esp32cam-stream.git
+cd esp32cam-stream
+npm install
+
+# 1. TypeScript tip kontrolü ve GeaStack C++ derlemesi
+npm run check
+npm run compile:cpp
+
+# 2. ESP32-CAM firmware derle (isteğe bağlı varsayılan WiFi bilgileriyle)
+npm run build:firmware -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
+
+# 3. USB-UART ile yükle ve seri portu izle
+# Not: Yüklerken IO0 -> GND bağlı olmalı; yükleme bitince çıkarıp RST'ye basın
+npm run flash
+npm run monitor
+```
+
+Tek komutla derle + yükle + izle:
+
+```bash
+npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
+```
+
+## MicroSD Yapılandırması
+
+[`sdcard-template/config.json`](sdcard-template/config.json) dosyasını **FAT32** formatlı MicroSD kartın ana dizinine `/config.json` olarak kopyalayıp kendi WiFi bilgilerinizi yazın:
+
+```json
+{
+  "wifiSsid": "WIFI_AG_ADINIZ",
+  "wifiPassword": "WIFI_SIFRENIZ",
+  "apSsid": "ESP32CAM-GEA",
+  "apPassword": "geastack123",
+  "hostname": "esp32cam",
+  "frameSize": "VGA",
+  "jpegQuality": 15,
+  "audioSampleRate": 16000,
+  "audioGain": 2,
+  "autoRecord": false,
+  "httpPort": 80
+}
+```
+
+WiFi bağlanamazsa cihaz otomatik olarak **`ESP32CAM-GEA`** (`http://192.168.4.1/`) erişim noktası açar.
+
+## YouTube / Twitch / Kick Canlı Yayın (RTMP)
+
+Cihaz WiFi'ye bağlandıktan sonra `npm run monitor` çıktısından IP adresini alın (örn. `192.168.1.50`):
+
+- **Web Kontrol Paneli:** `http://192.168.1.50/`
+- **Bilgisayardaki / Bluetooth mikrofonları listeleme:**
+  ```bash
+  npm run relay -- --list-mics
+  ```
+- **YouTube Live yayını (PC / Bluetooth mikrofonu ile):**
+  ```bash
+  npm run relay -- --ip 192.168.1.50 --mic pc --platform youtube --key YAYIN_ANAHTARINIZ
+  ```
+- **ESP32-CAM 3.5mm analog ses girişi ile:**
+  ```bash
+  npm run relay -- --ip 192.168.1.50 --mic esp32 --platform youtube --key YAYIN_ANAHTARINIZ
+  ```
+- **Twitch / Kick / Özel RTMP sunucusu:**
+  ```bash
+  npm run relay -- --ip 192.168.1.50 --mic pc --platform twitch --key YAYIN_ANAHTARINIZ
+  npm run relay -- --ip 192.168.1.50 --mic pc --platform kick --key YAYIN_ANAHTARINIZ
+  npm run relay -- --ip 192.168.1.50 --mic none --rtmp rtmp://sunucu/live/anahtar
+  ```
+
+## HTTP & API Adresleri
+
+| Adres | Metod | İşlev |
+| --- | --- | --- |
+| `/` | `GET` | Web kontrol paneli (canlı izleme, kamera ayarları, SD kayıtları) |
+| `:81/stream` | `GET` | Adanmış Core-1 canlı MJPEG video akışı (`:80/stream` buraya yönlendirir) |
+| `/audio` | `GET` | Canlı 16 kHz 16-bit mono WAV/PCM ses akışı |
+| `/capture` | `GET` | Anlık JPEG fotoğraf (`?save=1` ile SD karta da kaydeder) |
+| `/api/status` | `GET` | JSON cihaz durumu (IP, FPS, SD, kayıt, RAM/PSRAM) |
+| `/api/camera` | `POST` | Canlı kamera ayarı (`?framesize=VGA&quality=15`) |
+| `/api/record/start` | `POST` | MicroSD karta `.mjpeg` + `.wav` kaydı başlat |
+| `/api/record/stop` | `POST` | Kaydı durdur ve WAV başlığını kapat |
+| `/api/flash?on=1` | `POST` | Flaş LED kontrolü (`on=1` / `on=0`) |
+| `/api/files` | `GET` | SD karttaki kayıtların JSON listesi (`?remount=1` kartı yeniden bağlar) |
+| `/sd/<dosya>` | `GET` | Kayıtlı dosyayı MicroSD karttan indir |
+
+## Sorun Giderme
+
+- **`Failed to connect` (Flash):** `IO0`–`GND` bağlı olduğundan emin olun, `RST` tuşuna basın ve `TXD`/`RXD` kablolarının ters olmadığını kontrol edin.
+- **Kart sürekli reset atıyor (Brownout):** USB-UART 5V çıkışı WiFi başlangıcında yetersiz kalabilir; daha kaliteli USB kablosu/portu veya harici 5V besleme kullanın.
+- **MicroSD görünmüyor:** Kartın **FAT32** formatlı olduğundan emin olun (exFAT desteklenmez).
+
+## Lisans
+
+Bu proje **GNU General Public License v3.0** ile lisanslanmıştır — ayrıntılar için [LICENSE](LICENSE) dosyasına bakın.

@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+/**
+ * ESP32-CAM (MJPEG) + Ses (ESP32 3.5mm veya Bilgisayar/Bluetooth Kulaklik Mikrofonu)
+ * -> Populer Platformlar (YouTube / Twitch / Kick / Facebook / Custom RTMP) Koprusu
+ *
+ * Kullanim (Bluetooth kulaklik - orn. Nokia TWS-521 bilgisayara bagliyken):
+ *   npm run relay -- --ip 192.168.1.50 --mic pc --platform youtube --key XXXX-XXXX-XXXX-XXXX
+ *
+ * Kullanim (ESP32-CAM uzerindeki 3.5mm analog ses ile):
+ *   npm run relay -- --ip 192.168.1.50 --mic esp32 --platform youtube --key XXXX-XXXX-XXXX-XXXX
+ *
+ * Bagli mikrofonlari listeleme (Linux PulseAudio/PipeWire):
+ *   npm run relay -- --list-mics
+ */
+import { spawn, spawnSync } from 'node:child_process'
+
+const PLATFORMS = {
+  youtube: 'rtmp://a.rtmp.youtube.com/live2/',
+  twitch: 'rtmp://live.twitch.tv/app/',
+  kick: 'rtmps://fa723fc1b171.global-contribute.live-video.net/app/',
+  facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
+}
+
+function getArg(flag, fallback = '') {
+  const idx = process.argv.indexOf(flag)
+  return idx !== -1 && process.argv[idx + 1] ? process.argv[idx + 1] : fallback
+}
+
+if (process.argv.includes('--list-mics')) {
+  const wp = spawnSync('wpctl', ['status'], { encoding: 'utf8' })
+  if (!wp.error && wp.status === 0) {
+    const lines = wp.stdout.split('\n')
+    const audioStart = lines.findIndex((l) => l.trim() === 'Audio')
+    const videoStart = lines.findIndex((l, idx) => idx > audioStart && l.trim() === 'Video')
+    const section = audioStart !== -1
+      ? lines.slice(audioStart, videoStart !== -1 ? videoStart : undefined).join('\n')
+      : wp.stdout
+    console.log(section)
+    process.exit(0)
+  }
+  const pa = spawnSync('pactl', ['list', 'short', 'sources'], { stdio: 'inherit' })
+  if (!pa.error) process.exit(pa.status ?? 0)
+  const al = spawnSync('arecord', ['-l'], { stdio: 'inherit' })
+  if (!al.error) process.exit(al.status ?? 0)
+  console.error('wpctl / pactl / arecord bulunamadi.')
+  process.exit(1)
+}
+
+const ip = getArg('--ip')
+const port = getArg('--port', '80')
+const streamPort = getArg('--stream-port', String(Number(port) + 1))
+const platform = getArg('--platform', '').toLowerCase()
+const key = getArg('--key')
+const customRtmp = getArg('--rtmp')
+const fps = getArg('--fps', '15')
+const bitrate = getArg('--bitrate', '1200k')
+const micMode = getArg('--mic', 'esp32').toLowerCase() // 'esp32' | 'pc' | 'none'
+const micDevice = getArg('--mic-device', 'default')
+
+let rtmpUrl = customRtmp
+if (!rtmpUrl && platform && key) {
+  const base = PLATFORMS[platform]
+  if (!base) {
+    console.error(`Desteklenmeyen platform: ${platform}. Secenekler: ${Object.keys(PLATFORMS).join(', ')}`)
+    process.exit(1)
+  }
+  rtmpUrl = `${base}${key}`
+}
+
+if (!ip || !rtmpUrl) {
+  console.log(`Kullanim:
+  # Bluetooth kulaklik (Nokia TWS-521 vb. bilgisayara bagli):
+  npm run relay -- --ip <ESP32_IP> --mic pc --platform youtube|twitch|kick --key <YAYIN_ANAHTARI>
+
+  # ESP32-CAM uzerindeki 3.5mm jack ile:
+  npm run relay -- --ip <ESP32_IP> --mic esp32 --platform youtube|twitch|kick --key <YAYIN_ANAHTARI>
+
+  # Ozel RTMP sunucusu:
+  npm run relay -- --ip <ESP32_IP> --mic pc --rtmp <TAM_RTMP_URL>
+
+  # Bilgisayardaki mikrofonlari listele:
+  npm run relay -- --list-mics
+
+Opsiyonel:
+  --mic esp32|pc|none  Ses kaynagi (varsayilan: esp32)
+  --mic-device default PulseAudio/PipeWire mikrofon adi (varsayilan: default)
+  --port 80            HTTP kontrol portu (varsayilan: 80)
+  --stream-port 81     MJPEG stream portu (varsayilan: port + 1)
+  --fps 15             Cikis FPS (varsayilan: 15)
+  --bitrate 1200k      Video bitrate (varsayilan: 1200k)`)
+  process.exit(1)
+}
+
+const videoUrl = `http://${ip}:${streamPort}/stream`
+const audioUrl = `http://${ip}:${port}/audio`
+
+const ffmpegArgs = [
+  '-use_wallclock_as_timestamps', '1',
+  '-fflags', 'nobuffer',
+  '-flags', 'low_delay',
+  '-probesize', '32768',
+  '-analyzeduration', '0',
+  '-reconnect', '1',
+  '-reconnect_streamed', '1',
+  '-reconnect_delay_max', '2',
+  '-f', 'mjpeg',
+  '-i', videoUrl,
+]
+
+if (micMode === 'pc') {
+  console.log(`Video kaynagi : ${videoUrl}`)
+  console.log(`Ses kaynagi   : Bilgisayar / Bluetooth mikrofonu (pulse:${micDevice})`)
+  ffmpegArgs.push('-thread_queue_size', '512', '-f', 'pulse', '-i', micDevice)
+} else if (micMode === 'none') {
+  console.log(`Video kaynagi : ${videoUrl}`)
+  console.log('Ses kaynagi   : Sessiz (anullsrc)')
+  ffmpegArgs.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=mono:sample_rate=44100')
+} else {
+  console.log(`Video kaynagi : ${videoUrl}`)
+  console.log(`Ses kaynagi   : ${audioUrl}`)
+  ffmpegArgs.push('-thread_queue_size', '512', '-f', 'wav', '-i', audioUrl)
+}
+
+console.log(`RTMP hedefi   : ${rtmpUrl.replace(/\/[^/]+$/, '/***')}`)
+
+ffmpegArgs.push(
+  '-c:v', 'libx264',
+  '-preset', 'veryfast',
+  '-tune', 'zerolatency',
+  '-r', fps,
+  '-g', String(Number(fps) * 2),
+  '-b:v', bitrate,
+  '-maxrate', bitrate,
+  '-bufsize', '2400k',
+  '-pix_fmt', 'yuv420p',
+  '-c:a', 'aac',
+  '-b:a', '128k',
+  '-ar', '44100',
+  '-ac', '1',
+  '-f', 'flv',
+  rtmpUrl,
+)
+
+const child = spawn('ffmpeg', ffmpegArgs, { stdio: 'inherit' })
+child.on('error', (err) => {
+  if (err.code === 'ENOENT') {
+    console.error('ffmpeg bulunamadi! Kurulum: sudo apt install ffmpeg')
+  } else {
+    console.error('ffmpeg hatasi:', err.message)
+  }
+  process.exit(1)
+})
+child.on('exit', (code) => process.exit(code ?? 0))

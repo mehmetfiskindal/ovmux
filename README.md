@@ -1,0 +1,154 @@
+# ESP32-CAM Stream (GeaStack Embedded)
+
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Platform: ESP32-CAM](https://img.shields.io/badge/Platform-ESP32--CAM%20(AI--Thinker)-orange.svg)](#hardware--pinout)
+[![Framework: ESP-IDF](https://img.shields.io/badge/Framework-ESP--IDF-red.svg)](#prerequisites)
+
+[English](README.md) | [Türkçe](README.tr.md) | [Quick Cheatsheet (TR)](CHEATSHEET.md)
+
+A headless **AI-Thinker ESP32-CAM (ESP-32S)** WiFi video and audio streaming firmware built with **GeaStack Embedded** (`geatsc`) and **ESP-IDF**. Supports high-FPS MJPEG live streaming, optional 3.5mm analog audio capture, MicroSD recording, a built-in web control panel, and a Node.js + FFmpeg RTMP relay bridge for **YouTube Live, Twitch, Kick, and Facebook Live**.
+
+![ESP32-CAM Wiring & Reference Cheatsheet](docs/esp32cam-cheatsheet.png)
+
+## Features
+
+- **OV2640 Camera (High-FPS MJPEG)**: AI-Thinker ESP32-CAM pinout with PSRAM-backed double buffering, dedicated Core-1 streaming server (`:81/stream`), and instant JPEG snapshots (`/capture`).
+- **Built-in Web Dashboard (`/`)**: Live preview, real-time resolution/JPEG quality controls, flash LED toggle, MicroSD recording start/stop, and recorded file browser/downloader.
+- **MicroSD Card (1-bit SDMMC)**:
+  - Reads WiFi credentials and runtime settings from `/sdcard/config.json` on boot (falls back to `ESP32CAM-GEA` SoftAP at `192.168.4.1`).
+  - Records `.mjpeg` video, `.wav` audio, and `.jpg` snapshots under `/sdcard/recordings/`.
+  - Keeps `GPIO 4` (Flash LED) and `GPIO 12/13` free by using 1-bit SDMMC mode.
+- **RTMP Live Streaming Bridge (`npm run relay`)**: Since the classic ESP32 lacks a hardware H.264 encoder, the included FFmpeg bridge transcodes the ESP32-CAM MJPEG stream + audio (from either a PC/Bluetooth microphone or the ESP32 3.5mm input) into H.264 + AAC and pushes directly to YouTube, Twitch, Kick, Facebook Live, or any custom RTMP server.
+- **Optional 3.5mm Analog Audio Input**: Uses ESP32 **ADC1 continuous DMA** (`ADC1_CHANNEL_5` / `GPIO 33`, which does not conflict with WiFi) for 16 kHz 16-bit mono PCM/WAV audio (`/audio`) with software DC-offset removal.
+
+## Hardware & Pinout
+
+| Component | Pins | Notes |
+| --- | --- | --- |
+| **OV2640 Camera** | Standard AI-Thinker pins | PSRAM @ 80 MHz enabled |
+| **MicroSD (1-bit SDMMC)** | `CLK=14`, `CMD=15`, `D0=2` | FAT32 required (exFAT unsupported) |
+| **Flash LED** | `GPIO 4` | Controlled via web UI or `/api/flash` |
+| **3.5mm Analog Audio (Optional)** | `GPIO 33` (`ADC1_CH5`) | Requires 1.65V DC bias + 10uF coupling capacitor |
+| **UART0 (Flash & Logs)** | `U0T=1`, `U0R=3` | Connect `IO0` to `GND` during flashing |
+
+### 3.5mm Analog Audio Wiring (Optional)
+
+On the classic ESP32, **ADC2 cannot be used while WiFi is active**, so analog audio must use an **ADC1** pin (`GPIO 33`, accessible on the rear red LED resistor pad of AI-Thinker boards).
+
+> **Circuit Warning:** Line/mic audio signals are AC (swinging negative and positive), whereas the ESP32 ADC only accepts **0V – 3.3V**. To avoid clipping or damaging the pin:
+> - **Sleeve (GND)** → ESP32-CAM `GND`
+> - **Tip (Left/Mono Audio)** → `10uF` coupling capacitor → `GPIO 33`
+> - Bias `GPIO 33` to **1.65V DC** using two `10kΩ` resistors between `3.3V` and `GND` (the firmware high-pass filter removes the 1.65V DC offset automatically).
+
+<details>
+<summary>View 3.5mm Jack Wiring Diagram</summary>
+
+![3.5mm Jack Wiring](docs/jack-3.5mm-wiring.jpg)
+
+</details>
+
+> **Note:** By default, internal analog ADC audio is disabled (`ESP32CAM_ENABLE_ANALOG_AUDIO` not set) so I2S0 remains dedicated to the camera, and `--mic pc` (computer/Bluetooth headset mic) is recommended for RTMP streaming.
+
+## Prerequisites
+
+- **Node.js** 20+ and **npm**
+- **ESP-IDF** (v5.x / v6.x) with `IDF_PATH` configured
+- **FFmpeg** (only required for `npm run relay` RTMP streaming): `sudo apt install ffmpeg`
+- **USB-UART Adapter** (FTDI / CP2102 / ESP32-CAM-MB)
+
+## Quick Start
+
+```bash
+git clone https://github.com/mehmetfiskindal/esp32cam-stream.git
+cd esp32cam-stream
+npm install
+
+# 1. TypeScript type check & GeaStack C++ codegen
+npm run check
+npm run compile:cpp
+
+# 2. Build ESP32-CAM firmware (optionally bake default WiFi credentials)
+npm run build:firmware -- --ssid "YOUR_WIFI_SSID" --pass "YOUR_WIFI_PASSWORD"
+
+# 3. Flash & monitor (connect IO0 -> GND before flashing, remove & press RST after)
+npm run flash
+npm run monitor
+```
+
+Or run build + flash + monitor in a single command:
+
+```bash
+npm run run -- --ssid "YOUR_WIFI_SSID" --pass "YOUR_WIFI_PASSWORD"
+```
+
+## MicroSD Configuration
+
+Copy [`sdcard-template/config.json`](sdcard-template/config.json) to the root of a **FAT32**-formatted MicroSD card as `/config.json`:
+
+```json
+{
+  "wifiSsid": "YOUR_WIFI_SSID",
+  "wifiPassword": "YOUR_WIFI_PASSWORD",
+  "apSsid": "ESP32CAM-GEA",
+  "apPassword": "geastack123",
+  "hostname": "esp32cam",
+  "frameSize": "VGA",
+  "jpegQuality": 15,
+  "audioSampleRate": 16000,
+  "audioGain": 2,
+  "autoRecord": false,
+  "httpPort": 80
+}
+```
+
+If WiFi connection fails or no credentials are provided, the board starts a fallback SoftAP named **`ESP32CAM-GEA`** at `http://192.168.4.1/`.
+
+## Live Streaming to YouTube / Twitch / Kick (RTMP)
+
+Once the ESP32-CAM connects to WiFi, find its IP address from `npm run monitor` (e.g., `192.168.1.50`):
+
+- **Web Control Panel:** `http://192.168.1.50/`
+- **List local PC / Bluetooth microphones:**
+  ```bash
+  npm run relay -- --list-mics
+  ```
+- **Stream to YouTube Live (using PC / Bluetooth mic):**
+  ```bash
+  npm run relay -- --ip 192.168.1.50 --mic pc --platform youtube --key YOUR_STREAM_KEY
+  ```
+- **Stream using ESP32 3.5mm analog audio:**
+  ```bash
+  npm run relay -- --ip 192.168.1.50 --mic esp32 --platform youtube --key YOUR_STREAM_KEY
+  ```
+- **Stream to Twitch / Kick / Custom RTMP:**
+  ```bash
+  npm run relay -- --ip 192.168.1.50 --mic pc --platform twitch --key YOUR_STREAM_KEY
+  npm run relay -- --ip 192.168.1.50 --mic pc --platform kick --key YOUR_STREAM_KEY
+  npm run relay -- --ip 192.168.1.50 --mic none --rtmp rtmp://your-server/live/key
+  ```
+
+## HTTP & REST API Endpoints
+
+| Endpoint | Method | Description |
+| --- | --- | --- |
+| `/` | `GET` | Web dashboard (live preview, camera settings, SD recordings) |
+| `:81/stream` | `GET` | Dedicated Core-1 live MJPEG video stream (`:80/stream` redirects here) |
+| `/audio` | `GET` | Live 16 kHz 16-bit mono WAV/PCM audio stream |
+| `/capture` | `GET` | Instant JPEG snapshot (`?save=1` also saves to MicroSD) |
+| `/api/status` | `GET` | JSON device status (IP, FPS, SD status, recording, RAM/PSRAM) |
+| `/api/camera` | `POST` | Live camera tuning (`?framesize=VGA&quality=15`) |
+| `/api/record/start` | `POST` | Start recording `.mjpeg` + `.wav` to MicroSD |
+| `/api/record/stop` | `POST` | Stop recording and finalize WAV header |
+| `/api/flash?on=1` | `POST` | Toggle Flash LED (`on=1` / `on=0`) |
+| `/api/files` | `GET` | JSON list of SD recordings (`?remount=1` remounts card) |
+| `/sd/<filename>` | `GET` | Download a recorded file from MicroSD |
+
+## Troubleshooting
+
+- **`Failed to connect` during flash:** Make sure `IO0` is bridged to `GND`, press `RST`, and verify `TXD`/`RXD` are not swapped.
+- **Frequent resets / Brownout:** USB-UART 5V rails can be weak during WiFi TX peaks. Use a shorter cable, better USB port, or external 5V power supply.
+- **MicroSD not detected:** Ensure the card is formatted as **FAT32** (exFAT is not supported).
+
+## License
+
+This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.

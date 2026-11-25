@@ -1,0 +1,13 @@
+{
+  "wifiSsid": "WIFI_AG_ADINIZ",
+  "wifiPassword": "WIFI_SIFRENIZ",
+  "apSsid": "ESP32CAM-GEA",
+  "apPassword": "geastack123",
+  "hostname": "esp32cam",
+  "frameSize": "VGA",
+  "jpegQuality": 15,
+  "audioSampleRate": 16000,
+  "audioGain": 2,
+  "autoRecord": false,
+  "httpPort": 80
+}

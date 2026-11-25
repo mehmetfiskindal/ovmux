@@ -1,0 +1,671 @@
+#include "esp32cam_hal.h"
+
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "esp_camera.h"
+#include "esp_event.h"
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_netif.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/event_groups.h"
+#include "lwip/sockets.h"
+#include "nvs_flash.h"
+
+namespace esp32cam {
+
+namespace {
+constexpr const char* TAG = "esp32cam_http";
+constexpr EventBits_t WIFI_CONNECTED_BIT = BIT0;
+constexpr EventBits_t WIFI_FAIL_BIT = BIT1;
+
+EventGroupHandle_t s_wifiEvents = nullptr;
+bool s_wifiConnected = false;
+bool s_isSoftAp = false;
+int s_retryCount = 0;
+std::string s_ipAddr = "0.0.0.0";
+httpd_handle_t s_server = nullptr;
+httpd_handle_t s_streamServer = nullptr;
+int s_streamPort = 81;
+std::atomic<int> s_streamClients{0};
+std::atomic<int> s_streamFpsX10{0};
+
+constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>GeaStack ESP32-CAM Yayin</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0b0d12;
+    --surface:#141720;
+    --surface-2:#1c212e;
+    --surface-3:#252c3d;
+    --outline:#46516b;
+    --text:#edf1f8;
+    --muted:#a9b4c9;
+    --blue:#8ab4f8;
+    --on-blue:#0b1a30;
+    --blue-tonal:#1c2b45;
+    --on-blue-tonal:#cfe0ff;
+    --red:#f28b82;
+    --on-red:#330b09;
+    --red-tonal:#3b1e23;
+    --on-red-tonal:#ffd5d1;
+    accent-color:var(--blue);
+    scrollbar-color:#46516b #141720;
+  }
+  ::selection{background:var(--blue);color:var(--on-blue)}
+  *{box-sizing:border-box}
+  body{
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(circle at top right,#162033 0%,var(--bg) 42%),radial-gradient(circle at bottom left,#261419 0%,var(--bg) 48%);
+    background-color:var(--bg);
+    color:var(--text);
+    margin:0;
+    padding:20px 14px 36px;
+    line-height:1.45;
+  }
+  .wrap{max-width:940px;margin:0 auto}
+  .topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+  h1{font-size:1.35rem;font-weight:700;letter-spacing:-.01em;margin:0;display:flex;align-items:center;gap:10px}
+  .brand-dot{width:12px;height:12px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 4px var(--blue-tonal);display:inline-block;flex:none}
+  .badge{
+    display:inline-flex;align-items:center;gap:6px;
+    padding:5px 12px;border-radius:999px;font-size:.82rem;font-weight:600;
+    background:var(--blue-tonal);color:var(--on-blue-tonal);border:1px solid var(--blue);
+  }
+  .badge.rec{background:var(--red-tonal);color:var(--on-red-tonal);border-color:var(--red)}
+  .card{
+    background:var(--surface);
+    border:1px solid var(--outline);
+    border-radius:20px;
+    padding:16px;
+    margin-bottom:16px;
+    box-shadow:0 8px 24px rgba(0,0,0,.38);
+  }
+  .card-title{
+    font-size:.98rem;font-weight:700;margin:0 0 10px;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .stage{
+    position:relative;background:#050608;border-radius:14px;overflow:hidden;
+    border:1px solid var(--outline);
+  }
+  img.stream{display:block;width:100%;max-height:500px;object-fit:contain;background:#050608}
+  .audio-box{margin-top:12px;background:var(--surface-2);border:1px solid var(--outline);border-radius:14px;padding:8px 10px}
+  audio{width:100%;display:block;height:36px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+  button,select{
+    font:inherit;font-size:.88rem;font-weight:600;
+    border-radius:999px;padding:9px 16px;min-height:40px;
+    cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .08s ease;
+  }
+  button:active{transform:scale(.98)}
+  button:focus-visible,select:focus-visible,a:focus-visible{
+    outline:2px solid var(--blue);outline-offset:2px;
+  }
+  .btn-primary{background:var(--blue);color:var(--on-blue);border:1px solid var(--blue)}
+  .btn-primary:hover{background:#a6c8ff}
+  .btn-red{background:var(--red);color:var(--on-red);border:1px solid var(--red)}
+  .btn-red:hover{background:#f7a7a0}
+  .btn-tonal-blue{background:var(--blue-tonal);color:var(--on-blue-tonal);border:1px solid var(--outline)}
+  .btn-tonal-blue:hover,.btn-tonal-blue[aria-pressed="true"]{background:#263c61;border-color:var(--blue)}
+  .btn-tonal-red{background:var(--red-tonal);color:var(--on-red-tonal);border:1px solid var(--outline)}
+  .btn-tonal-red:hover{background:#4d252c;border-color:var(--red)}
+  .btn-surface{background:var(--surface-2);color:var(--text);border:1px solid var(--outline)}
+  .btn-surface:hover{background:var(--surface-3);border-color:var(--blue)}
+  select{
+    background:var(--surface-2);color:var(--text);border:1px solid var(--outline);
+    padding:8px 14px;
+  }
+  select:hover{background:var(--surface-3);border-color:var(--blue)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .chip{
+    background:var(--surface-2);border:1px solid var(--outline);border-radius:12px;
+    padding:6px 11px;font-size:.82rem;color:var(--muted);
+  }
+  .chip b{color:var(--text);font-weight:600;margin-left:4px}
+  .chip.hi-blue b{color:var(--blue)}
+  .chip.hi-red b{color:var(--red)}
+  .muted{font-size:.88rem;color:var(--muted);margin:0 0 10px}
+  code{
+    display:block;background:#07090d;color:var(--on-blue-tonal);
+    border:1px solid var(--outline);padding:10px 12px;border-radius:12px;
+    font-size:.85rem;overflow-x:auto;white-space:nowrap;
+  }
+  ul{list-style:none;padding:0;margin:4px 0 0}
+  li{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    padding:10px 12px;border-radius:12px;margin-top:6px;
+    background:var(--surface-2);border:1px solid transparent;
+  }
+  li:hover{border-color:var(--outline);background:var(--surface-3)}
+  a{color:var(--blue);text-decoration:none;font-weight:600}
+  a:hover{text-decoration:underline}
+  .fsize{font-size:.82rem;color:var(--muted);white-space:nowrap}
+  @media (forced-colors:active){
+    .card,.stage,.audio-box,.chip,code,button,select,li,.badge{border:1px solid CanvasText;box-shadow:none}
+    button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid Highlight}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <h1><span class="brand-dot" aria-hidden="true"></span>GeaStack ESP32-CAM Yayin</h1>
+    <span id="liveBadge" class="badge"><span aria-hidden="true">&#9679;</span><span id="liveBadgeTxt">HAZIR</span></span>
+  </header>
+
+  <section class="card" aria-label="Canli Kamera ve Kontroller">
+    <div class="stage">
+      <img class="stream" id="cam" alt="Canli Kamera Goruntusu" />
+    </div>
+    <div class="audio-box">
+      <audio id="aud" controls preload="none" src="/audio"></audio>
+    </div>
+    <div class="row">
+      <button type="button" class="btn-primary" onclick="post('/api/record/start')">&#9679; SD Kayit Baslat</button>
+      <button type="button" class="btn-red" onclick="post('/api/record/stop')">&#9632; SD Kayit Durdur</button>
+      <button type="button" id="flashBtn" class="btn-tonal-blue" aria-pressed="false" onclick="toggleFlash()">Flas: Kapali</button>
+      <button type="button" class="btn-tonal-red" onclick="snapshot()">Fotograf Cek (SD)</button>
+      <select id="res" aria-label="Cozunurluk" onchange="applyCam()">
+        <option value="QVGA">QVGA (320x240 - Hizli)</option>
+        <option value="VGA" selected>VGA (640x480 - Dengeli)</option>
+        <option value="SVGA">SVGA (800x600 - Yuksek)</option>
+      </select>
+      <select id="qual" aria-label="JPEG Kalitesi" onchange="applyCam()">
+        <option value="12">Kalite: Yuksek (12)</option>
+        <option value="15" selected>Kalite: Dengeli (15)</option>
+        <option value="20">Kalite: Hizli (20)</option>
+        <option value="26">Kalite: Ultra Hizli (26)</option>
+      </select>
+      <button type="button" class="btn-surface" onclick="refreshAll(true)">Yenile</button>
+    </div>
+    <div class="chips" id="st" aria-live="polite">
+      <span class="chip">Durum yukleniyor...</span>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Platform Yayini">
+    <h2 class="card-title">Platform Yayini (YouTube / Twitch / Kick RTMP)</h2>
+    <p class="muted">Bilgisayarinizda proje klasorunde su komutu calistirin:</p>
+    <code id="rtmpCmd">npm run relay -- --ip ... --mic pc --platform youtube --key YAYIN_ANAHTARI</code>
+  </section>
+
+  <section class="card" aria-label="SD Kart Kayitlari">
+    <h2 class="card-title">SD Kart Kayitlari</h2>
+    <ul id="files"><li class="muted">Yukleniyor...</li></ul>
+  </section>
+</div>
+<script>
+const streamPort = Number(location.port || 80) + 1;
+document.getElementById('cam').src = `${location.protocol}//${location.hostname}:${streamPort}/stream`;
+let flashState = false;
+function syncFlashBtn(){
+  const b = document.getElementById('flashBtn');
+  b.setAttribute('aria-pressed', flashState ? 'true' : 'false');
+  b.textContent = flashState ? 'Flas: Acik' : 'Flas: Kapali';
+}
+async function post(url){ await fetch(url,{method:'POST'}); await refreshAll(false); }
+async function toggleFlash(){ flashState = !flashState; syncFlashBtn(); await fetch('/api/flash?on='+(flashState?1:0),{method:'POST'}); await refreshStatus(); }
+async function applyCam(){
+  const fs = document.getElementById('res').value;
+  const q = document.getElementById('qual').value;
+  await fetch(`/api/camera?framesize=${encodeURIComponent(fs)}&quality=${encodeURIComponent(q)}`,{method:'POST'});
+}
+async function snapshot(){ await fetch('/capture?save=1'); await refreshAll(false); }
+async function refreshStatus(){
+  const s = await (await fetch('/api/status')).json();
+  flashState = !!s.flashOn;
+  syncFlashBtn();
+  const badge = document.getElementById('liveBadge');
+  const badgeTxt = document.getElementById('liveBadgeTxt');
+  if (s.recording) {
+    badge.className = 'badge rec';
+    badgeTxt.textContent = 'KAYIT AKTIF';
+  } else {
+    badge.className = 'badge';
+    badgeTxt.textContent = s.streamClients > 0 ? 'CANLI YAYIN' : 'HAZIR';
+  }
+  document.getElementById('st').innerHTML =
+    `<span class="chip hi-blue">IP<b>${s.ip}</b></span>` +
+    `<span class="chip hi-blue">FPS<b>${Number(s.fps||0).toFixed(1)}</b></span>` +
+    `<span class="chip ${s.sdMounted?'hi-blue':'hi-red'}">SD<b>${s.sdMounted?'OK':'YOK'}</b></span>` +
+    `<span class="chip ${s.recording?'hi-red':''}">Kayit<b>${s.recording?'AKTIF':'KAPALI'}</b></span>` +
+    `<span class="chip">Izleyici<b>${s.streamClients}</b></span>` +
+    `<span class="chip">Heap<b>${s.freeHeap} B</b></span>`;
+  document.getElementById('rtmpCmd').textContent =
+    `npm run relay -- --ip ${s.ip} --mic pc --platform youtube --key YAYIN_ANAHTARI`;
+}
+async function refreshFiles(remount){
+  const files = await (await fetch(remount ? '/api/files?remount=1' : '/api/files')).json();
+  const ul = document.getElementById('files');
+  ul.innerHTML = files.length ? files.map(f =>
+    `<li><a href="/sd/${encodeURIComponent(f.name)}" download>${f.name}</a><span class="fsize">${(f.size/1024).toFixed(1)} KB</span></li>`
+  ).join('') : '<li class="muted">Kayit bulunamadi</li>';
+}
+async function refreshAll(remount){ await refreshStatus(); await refreshFiles(remount); }
+refreshAll(false);
+setInterval(refreshStatus, 5000);
+</script>
+</body>
+</html>)HTML";
+
+void wifiEventHandler(void*, esp_event_base_t base, int32_t eventId, void* eventData) {
+  if (base == WIFI_EVENT && eventId == WIFI_EVENT_STA_START) {
+    esp_wifi_connect();
+  } else if (base == WIFI_EVENT && eventId == WIFI_EVENT_STA_DISCONNECTED) {
+    s_wifiConnected = false;
+    if (s_retryCount < 6) {
+      s_retryCount++;
+      esp_wifi_connect();
+    } else if (s_wifiEvents) {
+      xEventGroupSetBits(s_wifiEvents, WIFI_FAIL_BIT);
+    }
+  } else if (base == IP_EVENT && eventId == IP_EVENT_STA_GOT_IP) {
+    const auto* evt = static_cast<ip_event_got_ip_t*>(eventData);
+    char ipBuf[32];
+    std::snprintf(ipBuf, sizeof(ipBuf), IPSTR, IP2STR(&evt->ip_info.ip));
+    s_ipAddr = ipBuf;
+    s_wifiConnected = true;
+    s_retryCount = 0;
+    ESP_LOGI(TAG, "WiFi baglandi! IP: %s", s_ipAddr.c_str());
+    if (s_wifiEvents) {
+      xEventGroupSetBits(s_wifiEvents, WIFI_CONNECTED_BIT);
+    }
+  }
+}
+
+esp_err_t handleIndex(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/html; charset=utf-8");
+  return httpd_resp_send(req, INDEX_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleStreamRedirect(httpd_req_t* req) {
+  char loc[96];
+  std::snprintf(loc, sizeof(loc), "http://%s:%d/stream", s_ipAddr.c_str(), s_streamPort);
+  httpd_resp_set_status(req, "302 Found");
+  httpd_resp_set_hdr(req, "Location", loc);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, nullptr, 0);
+}
+
+esp_err_t handleStream(httpd_req_t* req) {
+  if (!isCameraReady()) {
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Kamera hazir degil");
+    return ESP_FAIL;
+  }
+
+  // Disable Nagle algorithm for lower frame-to-frame latency
+  const int sockfd = httpd_req_to_sockfd(req);
+  if (sockfd >= 0) {
+    int nodelay = 1;
+    setsockopt(sockfd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+  }
+
+  static constexpr const char* STREAM_CONTENT_TYPE =
+      "multipart/x-mixed-replace;boundary=geastackframe";
+  static constexpr const char* STREAM_PART =
+      "\r\n--geastackframe\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
+
+  httpd_resp_set_type(req, STREAM_CONTENT_TYPE);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+
+  if (s_streamClients.fetch_add(1) == 0 && !s_isSoftAp) {
+    // Disable WiFi modem sleep while actively streaming for max FPS & low jitter
+    esp_wifi_set_ps(WIFI_PS_NONE);
+  }
+
+  esp_err_t res = ESP_OK;
+  char partBuf[128];
+  int64_t fpsWindowStart = esp_timer_get_time();
+  int framesInWindow = 0;
+
+  while (true) {
+    camera_fb_t* fb = esp_camera_fb_get();
+    if (!fb) {
+      res = ESP_FAIL;
+      break;
+    }
+
+    if (isRecording()) {
+      feedVideoFrameToRecorder(fb->buf, fb->len);
+    }
+
+    const int hlen =
+        std::snprintf(partBuf, sizeof(partBuf), STREAM_PART, static_cast<unsigned>(fb->len));
+    res = httpd_resp_send_chunk(req, partBuf, static_cast<size_t>(hlen));
+    if (res == ESP_OK) {
+      res = httpd_resp_send_chunk(req, reinterpret_cast<const char*>(fb->buf), fb->len);
+    }
+
+    esp_camera_fb_return(fb);
+    if (res != ESP_OK) break;
+
+    framesInWindow++;
+    const int64_t nowUs = esp_timer_get_time();
+    const int64_t elapsedUs = nowUs - fpsWindowStart;
+    if (elapsedUs >= 1000000) {
+      const int fpsX10 =
+          static_cast<int>((static_cast<int64_t>(framesInWindow) * 10000000LL) / elapsedUs);
+      s_streamFpsX10.store(fpsX10);
+      framesInWindow = 0;
+      fpsWindowStart = nowUs;
+    }
+  }
+
+  if (s_streamClients.fetch_sub(1) == 1) {
+    s_streamFpsX10.store(0);
+    if (!s_isSoftAp) {
+      // Restore modem sleep when idle to reduce heat & power draw
+      esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    }
+  }
+  return res;
+}
+
+esp_err_t handleAudio(httpd_req_t* req) {
+  if (!isAudioReady()) {
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Ses yakalama hazir degil");
+    return ESP_FAIL;
+  }
+
+  httpd_resp_set_type(req, "audio/wav");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+
+  // Streaming WAV header (0xFFFFFFFF unknown length for live HTTP streaming)
+  const uint32_t sampleRate = static_cast<uint32_t>(getAudioSampleRate());
+  const uint32_t byteRate = sampleRate * 2;
+  uint8_t wavHdr[44] = {
+      'R', 'I', 'F', 'F', 0xFF, 0xFF, 0xFF, 0xFF, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ',
+      16,  0,   0,   0,   1,    0,    1,    0,    0,   0,   0,   0,   0,   0,   0,   0,
+      2,   0,   16,  0,   'd',  'a',  't',  'a',  0xFF, 0xFF, 0xFF, 0xFF};
+  std::memcpy(&wavHdr[24], &sampleRate, 4);
+  std::memcpy(&wavHdr[28], &byteRate, 4);
+
+  if (httpd_resp_send_chunk(req, reinterpret_cast<const char*>(wavHdr), sizeof(wavHdr)) != ESP_OK) {
+    return ESP_FAIL;
+  }
+
+  int16_t pcmChunk[512];
+  while (true) {
+    const size_t got = readAudioPcm(pcmChunk, 512, 200);
+    if (got == 0) continue;
+    esp_err_t res = httpd_resp_send_chunk(req, reinterpret_cast<const char*>(pcmChunk),
+                                          got * sizeof(int16_t));
+    if (res != ESP_OK) break;
+  }
+
+  return ESP_OK;
+}
+
+esp_err_t handleCapture(httpd_req_t* req) {
+  if (!isCameraReady()) {
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Kamera hazir degil");
+    return ESP_FAIL;
+  }
+  camera_fb_t* fb = esp_camera_fb_get();
+  if (!fb) {
+    httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Kare alinamadi");
+    return ESP_FAIL;
+  }
+
+  char query[64] = {};
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+      std::strstr(query, "save=1") != nullptr) {
+    std::string savedName;
+    saveSnapshotToSd(fb->buf, fb->len, savedName);
+  }
+
+  httpd_resp_set_type(req, "image/jpeg");
+  httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=capture.jpg");
+  esp_err_t res = httpd_resp_send(req, reinterpret_cast<const char*>(fb->buf), fb->len);
+  esp_camera_fb_return(fb);
+  return res;
+}
+
+esp_err_t handleStatus(httpd_req_t* req) {
+  std::string json = getStatusJson();
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, json.c_str(), json.size());
+}
+
+esp_err_t handleRecordStart(httpd_req_t* req) {
+  const bool ok = startRecording();
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, ok ? "{\"recording\":true}" : "{\"recording\":false}",
+                         HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleRecordStop(httpd_req_t* req) {
+  stopRecording();
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, "{\"recording\":false}", HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleFlash(httpd_req_t* req) {
+  char query[32] = {};
+  bool on = !isFlashLedOn();
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+    if (std::strstr(query, "on=1") != nullptr) on = true;
+    if (std::strstr(query, "on=0") != nullptr) on = false;
+  }
+  setFlashLed(on);
+  httpd_resp_set_type(req, "application/json");
+  return httpd_resp_send(req, on ? "{\"flashOn\":true}" : "{\"flashOn\":false}",
+                         HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleCamera(httpd_req_t* req) {
+  char query[96] = {};
+  std::string frameSize;
+  int quality = -1;
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
+    char val[32] = {};
+    if (httpd_query_key_value(query, "framesize", val, sizeof(val)) == ESP_OK) {
+      frameSize = val;
+    }
+    if (httpd_query_key_value(query, "quality", val, sizeof(val)) == ESP_OK) {
+      quality = std::atoi(val);
+    }
+  }
+  const bool ok = setCameraSettings(frameSize, quality);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, ok ? "{\"ok\":true}" : "{\"ok\":false}", HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleFiles(httpd_req_t* req) {
+  char query[64] = {};
+  bool allowRemount = false;
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+      std::strstr(query, "remount=1") != nullptr) {
+    allowRemount = true;
+  }
+  std::string json = listRecordingsJson(allowRemount);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, json.c_str(), json.size());
+}
+
+esp_err_t handleSdDownload(httpd_req_t* req) {
+  if (!isSdMounted()) {
+    httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "SD kart yok");
+    return ESP_FAIL;
+  }
+  const char* name = req->uri + 4;  // strip "/sd/"
+  if (!name || name[0] == '\0' || std::strstr(name, "..") != nullptr ||
+      std::strchr(name, '/') != nullptr) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Gecersiz dosya adi");
+    return ESP_FAIL;
+  }
+
+  std::string path = std::string("/sdcard/recordings/") + name;
+  FILE* f = std::fopen(path.c_str(), "rb");
+  if (!f) {
+    httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Dosya bulunamadi");
+    return ESP_FAIL;
+  }
+
+  httpd_resp_set_type(req, "application/octet-stream");
+  char buf[2048];
+  size_t n = 0;
+  while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
+    if (httpd_resp_send_chunk(req, buf, n) != ESP_OK) {
+      std::fclose(f);
+      return ESP_FAIL;
+    }
+  }
+  std::fclose(f);
+  return httpd_resp_send_chunk(req, nullptr, 0);
+}
+}  // namespace
+
+bool connectWifi(const std::string& ssid,
+                 const std::string& password,
+                 const std::string& apSsid,
+                 const std::string& apPassword) {
+  esp_err_t nvsRet = nvs_flash_init();
+  if (nvsRet == ESP_ERR_NVS_NO_FREE_PAGES || nvsRet == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    nvs_flash_erase();
+    nvs_flash_init();
+  }
+
+  ESP_ERROR_CHECK(esp_netif_init());
+  ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+  s_wifiEvents = xEventGroupCreate();
+  wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+  ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+
+  ESP_ERROR_CHECK(
+      esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, &wifiEventHandler, nullptr));
+  ESP_ERROR_CHECK(
+      esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &wifiEventHandler, nullptr));
+
+  if (!ssid.empty() && ssid != "WIFI_AG_ADINIZ") {
+    esp_netif_create_default_wifi_sta();
+    wifi_config_t staCfg = {};
+    std::strncpy(reinterpret_cast<char*>(staCfg.sta.ssid), ssid.c_str(),
+                 sizeof(staCfg.sta.ssid) - 1);
+    std::strncpy(reinterpret_cast<char*>(staCfg.sta.password), password.c_str(),
+                 sizeof(staCfg.sta.password) - 1);
+    staCfg.sta.threshold.authmode =
+        password.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &staCfg));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    esp_wifi_set_max_tx_power(52);  // 13 dBm: reduces peak current on USB-UART power
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);  // switches to WIFI_PS_NONE automatically during streaming
+
+    EventBits_t bits = xEventGroupWaitBits(s_wifiEvents, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
+                                           pdFALSE, pdFALSE, pdMS_TO_TICKS(15000));
+    if (bits & WIFI_CONNECTED_BIT) {
+      s_isSoftAp = false;
+      return true;
+    }
+    ESP_LOGW(TAG, "STA WiFi baglanamadi, SoftAP moduna geciliyor...");
+    esp_wifi_stop();
+  }
+
+  // Fallback SoftAP mode
+  esp_netif_create_default_wifi_ap();
+  wifi_config_t apCfg = {};
+  std::strncpy(reinterpret_cast<char*>(apCfg.ap.ssid), apSsid.c_str(), sizeof(apCfg.ap.ssid) - 1);
+  apCfg.ap.ssid_len = static_cast<uint8_t>(apSsid.size());
+  std::strncpy(reinterpret_cast<char*>(apCfg.ap.password), apPassword.c_str(),
+               sizeof(apCfg.ap.password) - 1);
+  apCfg.ap.max_connection = 4;
+  apCfg.ap.authmode = apPassword.size() >= 8 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+
+  ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
+  ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &apCfg));
+  ESP_ERROR_CHECK(esp_wifi_start());
+  esp_wifi_set_max_tx_power(52);
+
+  s_ipAddr = "192.168.4.1";
+  s_isSoftAp = true;
+  s_wifiConnected = true;
+  ESP_LOGI(TAG, "SoftAP aktif: SSID=%s IP=%s", apSsid.c_str(), s_ipAddr.c_str());
+  return true;
+}
+
+bool isWifiConnected() { return s_wifiConnected; }
+std::string getDeviceIp() { return s_ipAddr; }
+int getActiveStreamClients() { return s_streamClients.load(); }
+float getStreamFps() { return static_cast<float>(s_streamFpsX10.load()) / 10.0f; }
+
+bool startHttpServer(int port) {
+  s_streamPort = port + 1;
+
+  // 1. Control & API server (Core 0, port 80) — never blocked by MJPEG stream loop
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.server_port = static_cast<uint16_t>(port);
+  config.ctrl_port = 32768;
+  config.core_id = 0;
+  config.max_uri_handlers = 14;
+  config.max_open_sockets = 5;
+  config.lru_purge_enable = true;
+  config.send_wait_timeout = 5;
+  config.uri_match_fn = httpd_uri_match_wildcard;
+
+  if (httpd_start(&s_server, &config) != ESP_OK) {
+    ESP_LOGE(TAG, "HTTP kontrol sunucusu baslatilamadi");
+    return false;
+  }
+
+  const httpd_uri_t routes[] = {
+      {"/", HTTP_GET, handleIndex, nullptr},
+      {"/stream", HTTP_GET, handleStreamRedirect, nullptr},
+      {"/audio", HTTP_GET, handleAudio, nullptr},
+      {"/capture", HTTP_GET, handleCapture, nullptr},
+      {"/api/status", HTTP_GET, handleStatus, nullptr},
+      {"/api/camera", HTTP_POST, handleCamera, nullptr},
+      {"/api/record/start", HTTP_POST, handleRecordStart, nullptr},
+      {"/api/record/stop", HTTP_POST, handleRecordStop, nullptr},
+      {"/api/flash", HTTP_POST, handleFlash, nullptr},
+      {"/api/files", HTTP_GET, handleFiles, nullptr},
+      {"/sd/*", HTTP_GET, handleSdDownload, nullptr},
+  };
+
+  for (const auto& route : routes) {
+    httpd_register_uri_handler(s_server, &route);
+  }
+
+  // 2. Dedicated MJPEG stream server (Core 1, port 81) — isolated from WiFi/LWIP on Core 0
+  httpd_config_t streamCfg = HTTPD_DEFAULT_CONFIG();
+  streamCfg.server_port = static_cast<uint16_t>(s_streamPort);
+  streamCfg.ctrl_port = 32769;
+  streamCfg.core_id = 1;
+  streamCfg.task_priority = tskIDLE_PRIORITY + 5;
+  streamCfg.stack_size = 6144;
+  streamCfg.max_uri_handlers = 4;
+  streamCfg.max_open_sockets = 3;
+  streamCfg.lru_purge_enable = true;
+  streamCfg.send_wait_timeout = 5;
+
+  if (httpd_start(&s_streamServer, &streamCfg) != ESP_OK) {
+    ESP_LOGE(TAG, "HTTP stream sunucusu baslatilamadi (port %d)", s_streamPort);
+  } else {
+    const httpd_uri_t streamRoute = {"/stream", HTTP_GET, handleStream, nullptr};
+    httpd_register_uri_handler(s_streamServer, &streamRoute);
+  }
+
+  ESP_LOGI(TAG, "HTTP sunuculari hazir: kontrol=http://%s:%d/ stream=http://%s:%d/stream",
+           s_ipAddr.c_str(), port, s_ipAddr.c_str(), s_streamPort);
+  return true;
+}
+
+}  // namespace esp32cam

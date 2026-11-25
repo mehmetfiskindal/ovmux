@@ -1,0 +1,74 @@
+{
+  "name": "esp32cam-stream",
+  "version": "0.1.0",
+  "license": "GPL-3.0-only",
+  "author": "Mehmet Fiskindal",
+  "type": "module",
+  "description": "GeaStack Embedded headless ESP32-CAM (ESP-32S) WiFi video & 3.5mm analog audio streamer with MicroSD recording and RTMP relay",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mehmetfiskindal/esp32cam-stream.git"
+  },
+  "homepage": "https://github.com/mehmetfiskindal/esp32cam-stream#readme",
+  "bugs": {
+    "url": "https://github.com/mehmetfiskindal/esp32cam-stream/issues"
+  },
+  "keywords": [
+    "esp32",
+    "esp32-cam",
+    "ov2640",
+    "geastack",
+    "esp-idf",
+    "mjpeg",
+    "rtmp",
+    "streaming",
+    "microsd",
+    "iot"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit",
+    "compile:cpp": "geatsc compile src/index.ts --out-dir esp32cam-target/main/generated --project tsconfig.json --target cpp --entry-symbol gea_app_main",
+    "build:firmware": "node scripts/build-esp32cam.mjs build",
+    "flash": "node scripts/build-esp32cam.mjs flash",
+    "monitor": "node scripts/build-esp32cam.mjs monitor",
+    "run": "node scripts/build-esp32cam.mjs run",
+    "relay": "node scripts/relay-rtmp.mjs"
+  },
+  "dependencies": {
+    "@geastack/core": "^0.1.54"
+  },
+  "devDependencies": {
+    "@geastack/cli": "^0.1.117",
+    "@geastack/compiler": "^1.0.49",
+    "typescript": "^5.9.3"
+  },
+  "gea": {
+    "id": "esp32cam-stream",
+    "name": "ESP32-CAM Streamer",
+    "description": "Headless ESP32-CAM (ESP-32S) WiFi MJPEG + analog 3.5mm audio streamer & SD recorder",
+    "entry": "src/index.ts",
+    "nativeSources": [
+      "native/esp32cam_camera.cpp",
+      "native/esp32cam_audio.cpp",
+      "native/esp32cam_sdcard.cpp",
+      "native/esp32cam_http.cpp",
+      "native/esp32cam_bridge.cpp"
+    ],
+    "defines": {
+      "GEA_EMBEDDED_NO_DISPLAY": 1,
+      "ESP32CAM_MODEL_AI_THINKER": 1,
+      "ESP32CAM_AUDIO_ADC_CHANNEL": 5,
+      "ESP32CAM_AUDIO_SAMPLE_RATE": 16000,
+      "ESP32CAM_SD_1BIT_MODE": 1
+    },
+    "targets": {
+      "esp32": {
+        "enabled": true,
+        "partitions": "esp32cam-target/partitions.csv",
+        "sdkconfig": "esp32cam-target/sdkconfig.defaults"
+      },
+      "web": false,
+      "rp2350": false
+    }
+  }
+}

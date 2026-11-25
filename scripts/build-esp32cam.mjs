@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { resolve } from 'node:path'
+
+const rootDir = resolve(import.meta.dirname, '..')
+const targetDir = resolve(rootDir, 'esp32cam-target')
+const action = process.argv[2] || 'build'
+const rawArgs = process.argv.slice(3)
+
+function shellQuote(val) {
+  return `'${String(val).replace(/'/g, `'\\''`)}'`
+}
+
+let wifiSsid = process.env.WIFI_SSID || ''
+let wifiPass = process.env.WIFI_PASS || ''
+let serialPort = process.env.ESPPORT || ''
+let baudRate = process.env.ESPBAUD || '115200'
+const passthrough = []
+
+for (let i = 0; i < rawArgs.length; i++) {
+  const arg = rawArgs[i]
+  if ((arg === '--ssid' || arg === '-s') && rawArgs[i + 1] !== undefined) {
+    wifiSsid = rawArgs[++i]
+  } else if ((arg === '--pass' || arg === '--password' || arg === '-p') && rawArgs[i + 1] !== undefined) {
+    wifiPass = rawArgs[++i]
+  } else if (arg === '--port' && rawArgs[i + 1] !== undefined) {
+    serialPort = rawArgs[++i]
+  } else if ((arg === '--baud' || arg === '-b') && rawArgs[i + 1] !== undefined) {
+    baudRate = rawArgs[++i]
+  } else {
+    passthrough.push(arg)
+  }
+}
+
+// Preserve cached WiFi credentials across sdkconfig / set-target fullclean rebuilds
+const cmakeCachePath = resolve(targetDir, 'build', 'CMakeCache.txt')
+if ((!wifiSsid || !wifiPass) && existsSync(cmakeCachePath)) {
+  const cache = readFileSync(cmakeCachePath, 'utf8')
+  if (!wifiSsid) {
+    const m = cache.match(/^ESP32CAM_WIFI_SSID:STRING=(.*)$/m)
+    if (m?.[1]) wifiSsid = m[1]
+  }
+  if (!wifiPass) {
+    const m = cache.match(/^ESP32CAM_WIFI_PASS:STRING=(.*)$/m)
+    if (m?.[1]) wifiPass = m[1]
+  }
+}
+
+const candidateIdfPaths = [
+  process.env.IDF_PATH,
+  resolve(homedir(), 'esp32', 'esp-idf-v6.2-dev'),
+  resolve(homedir(), 'esp', 'esp-idf'),
+].filter(Boolean)
+
+const idfPath = candidateIdfPaths.find((p) => existsSync(resolve(p, 'export.sh')))
+if (!idfPath) {
+  console.error('ESP-IDF bulunamadi. IDF_PATH ortam degiskenini ayarlayin.')
+  process.exit(1)
+}
+const exportScript = resolve(idfPath, 'export.sh')
+
+function runShell(cmd, cwd = rootDir) {
+  console.log(`\n> ${cmd.replace(/ESP32CAM_WIFI_PASS='[^']*'/g, "ESP32CAM_WIFI_PASS='***'")}`)
+  const res = spawnSync('bash', ['-lc', cmd], { cwd, stdio: 'inherit' })
+  if (res.status !== 0) {
+    process.exit(res.status ?? 1)
+  }
+}
+
+// 1. GeaStack TypeScript check & geatsc C++ compilation
+if (action === 'build' || action === 'run') {
+  runShell('npm run check', rootDir)
+  runShell('npm run compile:cpp', rootDir)
+}
+
+// 2. Build idf.py arguments
+const cmakeDefs = []
+if (wifiSsid) cmakeDefs.push(`-DESP32CAM_WIFI_SSID=${shellQuote(wifiSsid)}`)
+if (wifiPass) cmakeDefs.push(`-DESP32CAM_WIFI_PASS=${shellQuote(wifiPass)}`)
+const defsStr = cmakeDefs.join(' ')
+const portStr = serialPort ? `-p ${shellQuote(serialPort)}` : ''
+const baudStr = baudRate ? `-b ${shellQuote(baudRate)}` : ''
+const extra = passthrough.map(shellQuote).join(' ')
+
+const idfPrefix = `. "${exportScript}" >/dev/null 2>&1 && cd "${targetDir}"`
+
+if (action === 'build') {
+  runShell(`${idfPrefix} && [ ! -f build/CMakeCache.txt ] && rm -rf build; [ ! -f sdkconfig ] && idf.py set-target esp32; idf.py ${defsStr} build ${extra}`)
+} else if (action === 'flash') {
+  runShell(`${idfPrefix} && idf.py ${portStr} ${baudStr} flash ${extra}`)
+} else if (action === 'monitor') {
+  runShell(`${idfPrefix} && idf.py ${portStr} monitor ${extra}`)
+} else if (action === 'run') {
+  runShell(`${idfPrefix} && [ ! -f build/CMakeCache.txt ] && rm -rf build; [ ! -f sdkconfig ] && idf.py set-target esp32; idf.py ${defsStr} ${portStr} ${baudStr} build flash monitor ${extra}`)
+} else {
+  console.error(`Bilinmeyen komut: ${action} (build | flash | monitor | run)`)
+  process.exit(1)
+}
