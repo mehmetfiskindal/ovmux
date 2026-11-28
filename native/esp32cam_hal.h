@@ -49,6 +49,10 @@ constexpr int PIN_SD_D0 = 2;
 #define ESP32CAM_DEFAULT_WIFI_PASS ""
 #endif
 
+#ifndef ESP32CAM_DEFAULT_API_TOKEN
+#define ESP32CAM_DEFAULT_API_TOKEN ""
+#endif
+
 struct RuntimeConfig {
   std::string wifiSsid = ESP32CAM_DEFAULT_WIFI_SSID;
   std::string wifiPassword = ESP32CAM_DEFAULT_WIFI_PASS;
@@ -61,6 +65,8 @@ struct RuntimeConfig {
   int audioGain = 2;
   bool autoRecord = false;
   int httpPort = 80;
+  std::string apiToken = ESP32CAM_DEFAULT_API_TOKEN;
+  int maxUploadMb = 128;
 };
 
 struct DeviceStatus {
@@ -128,7 +134,7 @@ bool connectWifi(const std::string& ssid,
                  const std::string& apPassword);
 bool isWifiConnected();
 std::string getDeviceIp();
-bool startHttpServer(int port);
+bool startHttpServer(int port, const std::string& apiToken = "", int maxUploadMb = 128);
 int getActiveStreamClients();
 float getStreamFps();
 

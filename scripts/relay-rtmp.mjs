@@ -13,6 +13,7 @@
  *   npm run relay -- --list-mics
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { isValidApiToken, isValidHost } from './record-lib.mjs'
 
 const PLATFORMS = {
   youtube: 'rtmp://a.rtmp.youtube.com/live2/',
@@ -50,8 +51,9 @@ const ip = getArg('--ip')
 const port = getArg('--port', '80')
 const streamPort = getArg('--stream-port', String(Number(port) + 1))
 const platform = getArg('--platform', '').toLowerCase()
-const key = getArg('--key')
-const customRtmp = getArg('--rtmp')
+const key = getArg('--key', process.env.OVMUX_RTMP_KEY || '')
+const customRtmp = getArg('--rtmp', process.env.OVMUX_RTMP_URL || '')
+const token = getArg('--token', process.env.OVMUX_TOKEN || '')
 const fps = getArg('--fps', '15')
 const bitrate = getArg('--bitrate', '1200k')
 const micMode = getArg('--mic', 'esp32').toLowerCase() // 'esp32' | 'pc' | 'none'
@@ -84,15 +86,27 @@ if (!ip || !rtmpUrl) {
 Opsiyonel:
   --mic esp32|pc|none  Ses kaynagi (varsayilan: esp32)
   --mic-device default PulseAudio/PipeWire mikrofon adi (varsayilan: default)
+  --token <TOKEN>      API erisim anahtari (veya OVMUX_TOKEN ortam degiskeni)
   --port 80            HTTP kontrol portu (varsayilan: 80)
   --stream-port 81     MJPEG stream portu (varsayilan: port + 1)
   --fps 15             Cikis FPS (varsayilan: 15)
-  --bitrate 1200k      Video bitrate (varsayilan: 1200k)`)
+  --bitrate 1200k      Video bitrate (varsayilan: 1200k)
+  Ortam degiskenleri : OVMUX_RTMP_KEY, OVMUX_RTMP_URL, OVMUX_TOKEN`)
+  process.exit(1)
+}
+
+if (!isValidHost(ip)) {
+  console.error(`Gecersiz --ip degeri: ${ip}`)
+  process.exit(1)
+}
+if (!isValidApiToken(token)) {
+  console.error('Gecersiz --token / OVMUX_TOKEN degeri (satir sonu iceremez, maks. 200 karakter)')
   process.exit(1)
 }
 
 const videoUrl = `http://${ip}:${streamPort}/stream`
 const audioUrl = `http://${ip}:${port}/audio`
+const authHeaderArgs = token ? ['-headers', `Authorization: Bearer ${token}\r\n`] : []
 
 const ffmpegArgs = [
   '-use_wallclock_as_timestamps', '1',
@@ -103,6 +117,7 @@ const ffmpegArgs = [
   '-reconnect', '1',
   '-reconnect_streamed', '1',
   '-reconnect_delay_max', '2',
+  ...authHeaderArgs,
   '-f', 'mjpeg',
   '-i', videoUrl,
 ]
@@ -118,7 +133,7 @@ if (micMode === 'pc') {
 } else {
   console.log(`Video kaynagi : ${videoUrl}`)
   console.log(`Ses kaynagi   : ${audioUrl}`)
-  ffmpegArgs.push('-thread_queue_size', '512', '-f', 'wav', '-i', audioUrl)
+  ffmpegArgs.push('-thread_queue_size', '512', ...authHeaderArgs, '-f', 'wav', '-i', audioUrl)
 }
 
 console.log(`RTMP hedefi   : ${rtmpUrl.replace(/\/[^/]+$/, '/***')}`)

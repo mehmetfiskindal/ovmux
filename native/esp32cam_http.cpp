@@ -1,5 +1,6 @@
 #include "esp32cam_hal.h"
 #include "esp32cam_sd_upload.h"
+#include "esp32cam_security.h"
 
 #include <atomic>
 #include <cstdio>
@@ -35,10 +36,65 @@ std::string s_ipAddr = "0.0.0.0";
 httpd_handle_t s_server = nullptr;
 httpd_handle_t s_streamServer = nullptr;
 int s_streamPort = 81;
+std::string s_apiToken;
+size_t s_maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES;
 std::atomic<int> s_streamClients{0};
 std::atomic<int> s_streamFpsX10{0};
 SemaphoreHandle_t s_wifiPsMutex = nullptr;
 int s_wifiBoostRefCount = 0;
+
+void setSecurityHeaders(httpd_req_t* req) {
+  httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+  httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
+  httpd_resp_set_hdr(req, "Referrer-Policy", "no-referrer");
+}
+
+std::string getRequestHeader(httpd_req_t* req, const char* name) {
+  const size_t len = httpd_req_get_hdr_value_len(req, name);
+  if (len == 0 || len > 256) {
+    return "";
+  }
+  std::string out(len + 1, '\0');
+  if (httpd_req_get_hdr_value_str(req, name, out.data(), out.size()) != ESP_OK) {
+    return "";
+  }
+  out.resize(std::strlen(out.c_str()));
+  return out;
+}
+
+std::string getQueryParam(httpd_req_t* req, const char* key) {
+  char query[256] = {};
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) {
+    return "";
+  }
+  char val[160] = {};
+  if (httpd_query_key_value(query, key, val, sizeof(val)) != ESP_OK) {
+    return "";
+  }
+  return std::string(val);
+}
+
+bool checkRequestAuthorized(httpd_req_t* req) {
+  if (s_apiToken.empty()) {
+    return true;
+  }
+  const std::string authHdr = getRequestHeader(req, "Authorization");
+  const std::string apiKeyHdr = getRequestHeader(req, "X-API-Key");
+  const std::string queryTok = getQueryParam(req, "token");
+  return isAuthorizedRequest(s_apiToken, authHdr, apiKeyHdr, queryTok);
+}
+
+bool requireAuth(httpd_req_t* req) {
+  if (checkRequestAuthorized(req)) {
+    return true;
+  }
+  setSecurityHeaders(req);
+  httpd_resp_set_status(req, "401 Unauthorized");
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "WWW-Authenticate", "Bearer realm=\"OvMux\"");
+  httpd_resp_send(req, "{\"ok\":false,\"error\":\"Yetkisiz erisim\"}", HTTPD_RESP_USE_STRLEN);
+  return false;
+}
 
 void acquireWifiPerfBoost() {
   if (s_wifiPsMutex == nullptr) return;
@@ -229,6 +285,16 @@ constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
     <code id="rtmpCmd">npm run relay -- --ip ... --mic pc --platform youtube --key YAYIN_ANAHTARI</code>
   </section>
 
+  <section class="card" id="authCard" style="display:none" aria-label="Erisim Anahtari">
+    <h2 class="card-title">API Erisim Anahtari Gerekli</h2>
+    <p class="muted">Bu cihaz API token ile korunuyor. Devam etmek icin anahtarinizi girin (yalnizca bu sekmede saklanir).</p>
+    <div class="row">
+      <input id="tokInput" type="password" placeholder="API Token" style="flex:1;min-width:180px;padding:9px 14px;border-radius:999px;border:1px solid var(--outline);background:var(--surface-2);color:var(--text);font:inherit" />
+      <button type="button" class="btn-primary" onclick="saveToken()">Giris Yap</button>
+      <button type="button" class="btn-surface" onclick="clearToken()">Temizle</button>
+    </div>
+  </section>
+
   <section class="card" aria-label="SD Kart Kayitlari">
     <h2 class="card-title">SD Kart Kayitlari</h2>
     <ul id="files"><li class="muted">Yukleniyor...</li></ul>
@@ -236,23 +302,60 @@ constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
 </div>
 <script>
 const streamPort = Number(location.port || 80) + 1;
-document.getElementById('cam').src = `${location.protocol}//${location.hostname}:${streamPort}/stream`;
 let flashState = false;
+function getToken(){ try { return sessionStorage.getItem('ovmux_token') || ''; } catch { return ''; } }
+function authHeaders(){ const t = getToken(); return t ? {'X-API-Key': t} : {}; }
+function withToken(url){ const t = getToken(); if (!t) return url; return url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(t); }
+function updateMediaSources(){
+  document.getElementById('cam').src = withToken(`${location.protocol}//${location.hostname}:${streamPort}/stream`);
+  document.getElementById('aud').src = withToken('/audio');
+}
+function showAuthPrompt(show){ document.getElementById('authCard').style.display = show ? 'block' : 'none'; }
+async function apiFetch(url, opts = {}){
+  const headers = Object.assign({}, opts.headers || {}, authHeaders());
+  const res = await fetch(url, Object.assign({}, opts, {headers}));
+  if (res.status === 401) { showAuthPrompt(true); throw new Error('Yetkisiz'); }
+  showAuthPrompt(false);
+  return res;
+}
+function saveToken(){
+  const v = document.getElementById('tokInput').value.trim();
+  try { sessionStorage.setItem('ovmux_token', v); } catch {}
+  document.getElementById('tokInput').value = '';
+  updateMediaSources();
+  refreshAll(false);
+}
+function clearToken(){
+  try { sessionStorage.removeItem('ovmux_token'); } catch {}
+  updateMediaSources();
+  showAuthPrompt(true);
+}
+updateMediaSources();
 function syncFlashBtn(){
   const b = document.getElementById('flashBtn');
   b.setAttribute('aria-pressed', flashState ? 'true' : 'false');
   b.textContent = flashState ? 'Flas: Acik' : 'Flas: Kapali';
 }
-async function post(url){ await fetch(url,{method:'POST'}); await refreshAll(false); }
-async function toggleFlash(){ flashState = !flashState; syncFlashBtn(); await fetch('/api/flash?on='+(flashState?1:0),{method:'POST'}); await refreshStatus(); }
+async function post(url){ try { await apiFetch(url,{method:'POST'}); await refreshAll(false); } catch {} }
+async function toggleFlash(){ flashState = !flashState; syncFlashBtn(); try { await apiFetch('/api/flash?on='+(flashState?1:0),{method:'POST'}); await refreshStatus(); } catch {} }
 async function applyCam(){
   const fs = document.getElementById('res').value;
   const q = document.getElementById('qual').value;
-  await fetch(`/api/camera?framesize=${encodeURIComponent(fs)}&quality=${encodeURIComponent(q)}`,{method:'POST'});
+  try { await apiFetch(`/api/camera?framesize=${encodeURIComponent(fs)}&quality=${encodeURIComponent(q)}`,{method:'POST'}); } catch {}
 }
-async function snapshot(){ await fetch('/capture?save=1'); await refreshAll(false); }
+async function snapshot(){ try { await apiFetch('/capture?save=1'); await refreshAll(false); } catch {} }
+function makeChip(label, value, cls){
+  const sp = document.createElement('span');
+  sp.className = cls ? ('chip ' + cls) : 'chip';
+  sp.appendChild(document.createTextNode(label));
+  const b = document.createElement('b');
+  b.textContent = String(value);
+  sp.appendChild(b);
+  return sp;
+}
 async function refreshStatus(){
-  const s = await (await fetch('/api/status')).json();
+  let s;
+  try { s = await (await apiFetch('/api/status')).json(); } catch { return; }
   flashState = !!s.flashOn;
   syncFlashBtn();
   const badge = document.getElementById('liveBadge');
@@ -264,24 +367,44 @@ async function refreshStatus(){
     badge.className = 'badge';
     badgeTxt.textContent = s.streamClients > 0 ? 'CANLI YAYIN' : 'HAZIR';
   }
-  document.getElementById('st').innerHTML =
-    `<span class="chip hi-blue">IP<b>${s.ip}</b></span>` +
-    `<span class="chip hi-blue">FPS<b>${Number(s.fps||0).toFixed(1)}</b></span>` +
-    `<span class="chip ${s.sdMounted?'hi-blue':'hi-red'}">SD<b>${s.sdMounted?'OK':'YOK'}</b></span>` +
-    `<span class="chip ${s.recording?'hi-red':''}">Kayit<b>${s.recording?'AKTIF':'KAPALI'}</b></span>` +
-    `<span class="chip">Izleyici<b>${s.streamClients}</b></span>` +
-    `<span class="chip">Heap<b>${s.freeHeap} B</b></span>`;
+  const st = document.getElementById('st');
+  st.textContent = '';
+  st.appendChild(makeChip('IP', s.ip || '', 'hi-blue'));
+  st.appendChild(makeChip('FPS', Number(s.fps||0).toFixed(1), 'hi-blue'));
+  st.appendChild(makeChip('SD', s.sdMounted?'OK':'YOK', s.sdMounted?'hi-blue':'hi-red'));
+  st.appendChild(makeChip('Kayit', s.recording?'AKTIF':'KAPALI', s.recording?'hi-red':''));
+  st.appendChild(makeChip('Izleyici', s.streamClients ?? 0, ''));
+  st.appendChild(makeChip('Heap', `${s.freeHeap ?? 0} B`, ''));
   document.getElementById('recCmd').textContent =
     `npm run record -- --ip ${s.ip}`;
   document.getElementById('rtmpCmd').textContent =
     `npm run relay -- --ip ${s.ip} --mic pc --platform youtube --key YAYIN_ANAHTARI`;
 }
 async function refreshFiles(remount){
-  const files = await (await fetch(remount ? '/api/files?remount=1' : '/api/files')).json();
+  let files;
+  try { files = await (await apiFetch(remount ? '/api/files?remount=1' : '/api/files')).json(); } catch { return; }
   const ul = document.getElementById('files');
-  ul.innerHTML = files.length ? files.map(f =>
-    `<li><a href="/sd/${encodeURIComponent(f.name)}" download>${f.name}</a><span class="fsize">${(f.size/1024).toFixed(1)} KB</span></li>`
-  ).join('') : '<li class="muted">Kayit bulunamadi</li>';
+  ul.textContent = '';
+  if (!files.length) {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'Kayit bulunamadi';
+    ul.appendChild(li);
+    return;
+  }
+  for (const f of files) {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = withToken('/sd/' + encodeURIComponent(f.name));
+    a.setAttribute('download', '');
+    a.textContent = f.name;
+    const sz = document.createElement('span');
+    sz.className = 'fsize';
+    sz.textContent = `${(f.size/1024).toFixed(1)} KB`;
+    li.appendChild(a);
+    li.appendChild(sz);
+    ul.appendChild(li);
+  }
 }
 async function refreshAll(remount){ await refreshStatus(); await refreshFiles(remount); }
 refreshAll(false);
@@ -316,20 +439,24 @@ void wifiEventHandler(void*, esp_event_base_t base, int32_t eventId, void* event
 }
 
 esp_err_t handleIndex(httpd_req_t* req) {
+  setSecurityHeaders(req);
   httpd_resp_set_type(req, "text/html; charset=utf-8");
   return httpd_resp_send(req, INDEX_HTML, HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t handleStreamRedirect(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   char loc[96];
   std::snprintf(loc, sizeof(loc), "http://%s:%d/stream", s_ipAddr.c_str(), s_streamPort);
   httpd_resp_set_status(req, "302 Found");
   httpd_resp_set_hdr(req, "Location", loc);
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   return httpd_resp_send(req, nullptr, 0);
 }
 
 esp_err_t handleStream(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   if (!isCameraReady()) {
     httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Kamera hazir degil");
     return ESP_FAIL;
@@ -348,7 +475,6 @@ esp_err_t handleStream(httpd_req_t* req) {
       "\r\n--geastackframe\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n";
 
   httpd_resp_set_type(req, STREAM_CONTENT_TYPE);
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
 
   s_streamClients.fetch_add(1);
@@ -400,13 +526,14 @@ esp_err_t handleStream(httpd_req_t* req) {
 }
 
 esp_err_t handleAudio(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   if (!isAudioReady()) {
     httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Ses yakalama hazir degil");
     return ESP_FAIL;
   }
 
   httpd_resp_set_type(req, "audio/wav");
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
 
   // Streaming WAV header (0xFFFFFFFF unknown length for live HTTP streaming)
@@ -436,6 +563,8 @@ esp_err_t handleAudio(httpd_req_t* req) {
 }
 
 esp_err_t handleCapture(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   if (!isCameraReady()) {
     httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Kamera hazir degil");
     return ESP_FAIL;
@@ -461,13 +590,16 @@ esp_err_t handleCapture(httpd_req_t* req) {
 }
 
 esp_err_t handleStatus(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   std::string json = getStatusJson();
   httpd_resp_set_type(req, "application/json");
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   return httpd_resp_send(req, json.c_str(), json.size());
 }
 
 esp_err_t handleRecordStart(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   const bool ok = startRecording();
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, ok ? "{\"recording\":true}" : "{\"recording\":false}",
@@ -475,12 +607,16 @@ esp_err_t handleRecordStart(httpd_req_t* req) {
 }
 
 esp_err_t handleRecordStop(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   stopRecording();
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, "{\"recording\":false}", HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t handleFlash(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   char query[32] = {};
   bool on = !isFlashLedOn();
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK) {
@@ -494,6 +630,8 @@ esp_err_t handleFlash(httpd_req_t* req) {
 }
 
 esp_err_t handleCamera(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   char query[96] = {};
   std::string frameSize;
   int quality = -1;
@@ -508,11 +646,12 @@ esp_err_t handleCamera(httpd_req_t* req) {
   }
   const bool ok = setCameraSettings(frameSize, quality);
   httpd_resp_set_type(req, "application/json");
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   return httpd_resp_send(req, ok ? "{\"ok\":true}" : "{\"ok\":false}", HTTPD_RESP_USE_STRLEN);
 }
 
 esp_err_t handleFiles(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   char query[64] = {};
   bool allowRemount = false;
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
@@ -521,18 +660,23 @@ esp_err_t handleFiles(httpd_req_t* req) {
   }
   std::string json = listRecordingsJson(allowRemount);
   httpd_resp_set_type(req, "application/json");
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   return httpd_resp_send(req, json.c_str(), json.size());
 }
 
 esp_err_t handleSdDownload(httpd_req_t* req) {
+  if (!requireAuth(req)) return ESP_OK;
+  setSecurityHeaders(req);
   if (!isSdMounted()) {
     httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "SD kart yok");
     return ESP_FAIL;
   }
-  const char* name = req->uri + 4;  // strip "/sd/"
-  if (!name || name[0] == '\0' || std::strstr(name, "..") != nullptr ||
-      std::strchr(name, '/') != nullptr) {
+  const char* rawName = req->uri + 4;  // strip "/sd/"
+  const char* qmark = rawName ? std::strchr(rawName, '?') : nullptr;
+  const std::string name =
+      rawName ? (qmark ? std::string(rawName, static_cast<size_t>(qmark - rawName))
+                       : std::string(rawName))
+              : std::string();
+  if (!isValidUploadFilename(name)) {
     httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Gecersiz dosya adi");
     return ESP_FAIL;
   }
@@ -545,7 +689,6 @@ esp_err_t handleSdDownload(httpd_req_t* req) {
   }
 
   httpd_resp_set_type(req, mimeTypeForRecording(name));
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   char buf[2048];
   size_t n = 0;
   while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
@@ -559,9 +702,9 @@ esp_err_t handleSdDownload(httpd_req_t* req) {
 }
 
 esp_err_t sendJsonStatus(httpd_req_t* req, const char* status, const char* body) {
+  setSecurityHeaders(req);
   httpd_resp_set_status(req, status);
   httpd_resp_set_type(req, "application/json");
-  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
 }
 
@@ -579,7 +722,13 @@ esp_err_t sendUploadErrorAndClose(httpd_req_t* req, const char* status, const ch
 }
 
 esp_err_t handleSdUpload(httpd_req_t* req) {
-  char query[160] = {};
+  if (!checkRequestAuthorized(req)) {
+    httpd_resp_set_hdr(req, "WWW-Authenticate", "Bearer realm=\"OvMux\"");
+    return sendUploadErrorAndClose(req, "401 Unauthorized",
+                                   "{\"ok\":false,\"error\":\"Yetkisiz erisim\"}");
+  }
+
+  char query[256] = {};
   char nameVal[96] = {};
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
       httpd_query_key_value(query, "name", nameVal, sizeof(nameVal)) != ESP_OK) {
@@ -595,6 +744,10 @@ esp_err_t handleSdUpload(httpd_req_t* req) {
   if (req->content_len == 0) {
     return sendJsonStatus(req, "400 Bad Request",
                           "{\"ok\":false,\"error\":\"Bos dosya veya Content-Length eksik\"}");
+  }
+  if (!isUploadSizeAllowed(req->content_len, s_maxUploadBytes)) {
+    return sendUploadErrorAndClose(req, "413 Payload Too Large",
+                                   "{\"ok\":false,\"error\":\"Dosya boyutu maksimum limiti asiyor\"}");
   }
 
   SdUploadHandle handle;
@@ -736,6 +889,11 @@ bool connectWifi(const std::string& ssid,
                sizeof(apCfg.ap.password) - 1);
   apCfg.ap.max_connection = 4;
   apCfg.ap.authmode = apPassword.size() >= 8 ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+  if (apCfg.ap.authmode == WIFI_AUTH_OPEN) {
+    ESP_LOGW(TAG, "UYARI: SoftAP sifresiz (OPEN) aciliyor! config.json icinde en az 8 karakterlik apPassword belirleyin.");
+  } else if (apPassword == "geastack123" || apPassword == "DEGISTIRIN_GUCLU_SIFRE") {
+    ESP_LOGW(TAG, "UYARI: SoftAP varsayilan sifre ile calisiyor! config.json icinde apPassword degerini degistirin.");
+  }
 
   ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_AP));
   ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &apCfg));
@@ -754,8 +912,16 @@ std::string getDeviceIp() { return s_ipAddr; }
 int getActiveStreamClients() { return s_streamClients.load(); }
 float getStreamFps() { return static_cast<float>(s_streamFpsX10.load()) / 10.0f; }
 
-bool startHttpServer(int port) {
+bool startHttpServer(int port, const std::string& apiToken, int maxUploadMb) {
   s_streamPort = port + 1;
+  s_apiToken = apiToken;
+  s_maxUploadBytes = clampUploadLimitBytes(maxUploadMb);
+  if (s_apiToken.empty()) {
+    ESP_LOGW(TAG, "UYARI: apiToken bos — HTTP API kimlik dogrulamasiz calisiyor (yalnizca guvenilir LAN icin kullanin)");
+  } else {
+    ESP_LOGI(TAG, "HTTP API token korumasi aktif (maks. SD yukleme: %u MB)",
+             static_cast<unsigned>(s_maxUploadBytes / (1024U * 1024U)));
+  }
   if (s_wifiPsMutex == nullptr) {
     s_wifiPsMutex = xSemaphoreCreateMutex();
   }

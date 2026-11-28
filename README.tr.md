@@ -92,18 +92,26 @@ npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
   "wifiSsid": "WIFI_AG_ADINIZ",
   "wifiPassword": "WIFI_SIFRENIZ",
   "apSsid": "OvMux-CAM",
-  "apPassword": "geastack123",
+  "apPassword": "DEGISTIRIN_GUCLU_SIFRE",
   "hostname": "OvMux",
   "frameSize": "VGA",
   "jpegQuality": 15,
   "audioSampleRate": 16000,
   "audioGain": 2,
   "autoRecord": false,
-  "httpPort": 80
+  "httpPort": 80,
+  "apiToken": "GUCLU_RASTGELE_API_ANAHTARI",
+  "maxUploadMb": 128
 }
 ```
 
 WiFi bağlanamazsa cihaz otomatik olarak **`OvMux-CAM`** (`http://192.168.4.1/`) erişim noktası açar.
+
+> **Güvenlik Önerisi:** `apiToken` alanına güçlü bir anahtar tanımladığınızda tüm API, canlı akış (`:81/stream`), ses (`/audio`) ve SD kart uç noktaları `Authorization: Bearer <TOKEN>` / `X-API-Key` doğrulaması ister; web paneli tarayıcıda anahtarı yalnızca oturum boyunca (`sessionStorage`) saklar. Komut satırı araçlarında anahtarı argüman yerine `OVMUX_TOKEN` (ve RTMP için `OVMUX_RTMP_KEY`) ortam değişkeniyle vermeniz önerilir:
+> ```bash
+> export OVMUX_TOKEN="GUCLU_RASTGELE_API_ANAHTARI"
+> npm run record -- --ip 192.168.1.50
+> ```
 
 ## Bluetooth Mikrofonla Birleşik MP4 Kaydı ve SD Karta Yazma
 

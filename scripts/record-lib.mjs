@@ -3,7 +3,25 @@ import http from 'node:http'
 import { basename, dirname, join, resolve } from 'node:path'
 
 const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]+$/
+const SAFE_HOST_RE = /^[A-Za-z0-9.-]+$/
 const VALID_MICS = new Set(['pc', 'esp32', 'none'])
+
+export function isValidHost(host) {
+  if (typeof host !== 'string' || host.length === 0 || host.length > 253) {
+    return false
+  }
+  if (host.startsWith('-') || host.startsWith('.') || host.endsWith('.')) {
+    return false
+  }
+  return SAFE_HOST_RE.test(host)
+}
+
+export function isValidApiToken(token) {
+  if (typeof token !== 'string') {
+    return false
+  }
+  return !/[\r\n]/.test(token) && token.length <= 200
+}
 
 export function isValidRemoteFilename(name) {
   if (typeof name !== 'string' || name.length === 0 || name.length > 64) {
@@ -54,7 +72,7 @@ export function resolveUniqueFilePath(filePath, checkExists = existsSync) {
   throw new Error(`Yeni kayit dosya adi olusturulamadi: ${filePath}`)
 }
 
-export function parseRecordArgs(argv, now = new Date()) {
+export function parseRecordArgs(argv, now = new Date(), env = process.env) {
   const listMics = argv.includes('--list-mics')
   const help = argv.includes('--help') || argv.includes('-h')
 
@@ -65,6 +83,7 @@ export function parseRecordArgs(argv, now = new Date()) {
       ip: '',
       port: 80,
       streamPort: 81,
+      token: '',
       mic: 'pc',
       micDevice: 'default',
       fps: '15',
@@ -87,6 +106,14 @@ export function parseRecordArgs(argv, now = new Date()) {
   const ip = getArg('--ip')
   if (!ip) {
     throw new Error('--ip parametresi gerekli (orn. --ip 192.168.1.50)')
+  }
+  if (!isValidHost(ip)) {
+    throw new Error(`Gecersiz --ip degeri: ${ip}`)
+  }
+
+  const token = getArg('--token', (env && env.OVMUX_TOKEN) || '')
+  if (!isValidApiToken(token)) {
+    throw new Error('Gecersiz --token / OVMUX_TOKEN degeri (satir sonu iceremez, maks. 200 karakter)')
   }
 
   const port = Number(getArg('--port', '80'))
@@ -136,6 +163,7 @@ export function parseRecordArgs(argv, now = new Date()) {
     ip,
     port,
     streamPort,
+    token,
     mic,
     micDevice,
     fps,
@@ -184,6 +212,7 @@ export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }) {
 export function buildFfmpegArgs(opts) {
   const videoUrl = `http://${opts.ip}:${opts.streamPort}/stream`
   const audioUrl = `http://${opts.ip}:${opts.port}/audio`
+  const authHeaderArgs = opts.token ? ['-headers', `Authorization: Bearer ${opts.token}\r\n`] : []
 
   const args = [
     '-use_wallclock_as_timestamps', '1',
@@ -194,6 +223,7 @@ export function buildFfmpegArgs(opts) {
     '-reconnect', '1',
     '-reconnect_streamed', '1',
     '-reconnect_delay_max', '2',
+    ...authHeaderArgs,
     '-f', 'mjpeg',
     '-i', videoUrl,
   ]
@@ -201,7 +231,7 @@ export function buildFfmpegArgs(opts) {
   if (opts.mic === 'pc') {
     args.push('-thread_queue_size', '512', '-f', 'pulse', '-i', opts.micDevice)
   } else if (opts.mic === 'esp32') {
-    args.push('-thread_queue_size', '512', '-f', 'wav', '-i', audioUrl)
+    args.push('-thread_queue_size', '512', ...authHeaderArgs, '-f', 'wav', '-i', audioUrl)
   } else {
     args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=mono:sample_rate=44100')
   }
@@ -214,10 +244,17 @@ export function uploadFileToSd({
   filePath,
   ip,
   port = 80,
+  token = '',
   remoteName,
   onProgress,
   timeoutMs = 120000,
 }) {
+  if (!isValidHost(ip)) {
+    return Promise.reject(new Error(`Gecersiz ESP32-CAM IP/host degeri: ${ip}`))
+  }
+  if (!isValidApiToken(token)) {
+    return Promise.reject(new Error('Gecersiz API token degeri'))
+  }
   if (!isValidRemoteFilename(remoteName)) {
     return Promise.reject(new Error(`Gecersiz SD dosya adi: ${remoteName}`))
   }
@@ -252,16 +289,20 @@ export function uploadFileToSd({
     }
 
     const path = `/api/sd/upload?name=${encodeURIComponent(remoteName)}`
+    const headers = {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': String(total),
+    }
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
     req = http.request(
       {
         hostname: ip,
         port,
         path,
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'Content-Length': String(total),
-        },
+        headers,
       },
       (res) => {
         const chunks = []

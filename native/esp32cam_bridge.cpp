@@ -50,6 +50,8 @@ RuntimeConfig loadConfigFromSd() {
   readInt("audioGain", cfg.audioGain);
   readBool("autoRecord", cfg.autoRecord);
   readInt("httpPort", cfg.httpPort);
+  readStr("apiToken", cfg.apiToken);
+  readInt("maxUploadMb", cfg.maxUploadMb);
 
   cJSON_Delete(root);
   return cfg;

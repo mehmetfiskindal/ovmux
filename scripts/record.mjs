@@ -51,6 +51,7 @@ Opsiyonel:
   --name <dosya.mp4>    ESP32-CAM SD karttaki dosya adi (varsayilan: yerel dosya adi)
   --port 80             ESP32-CAM HTTP kontrol portu (varsayilan: 80)
   --stream-port 81      MJPEG stream portu (varsayilan: port + 1)
+  --token <TOKEN>       API erisim anahtari (veya OVMUX_TOKEN ortam degiskeni — onerilen)
   --no-upload           SD karta yukleme yapma, sadece yerel kaydet
   --delete-local        SD yukleme basariliysa yerel kopyayi sil`)
 }
@@ -242,6 +243,7 @@ async function main() {
       filePath: opts.outPath,
       ip: opts.ip,
       port: opts.port,
+      token: opts.token,
       remoteName: opts.remoteName,
       onProgress: ({ sent, total }) => {
         const pct = Math.min(100, Math.round((sent / total) * 100))

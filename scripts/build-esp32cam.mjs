@@ -15,6 +15,7 @@ function shellQuote(val) {
 
 let wifiSsid = process.env.WIFI_SSID || ''
 let wifiPass = process.env.WIFI_PASS || ''
+let apiToken = process.env.OVMUX_TOKEN || ''
 let serialPort = process.env.ESPPORT || ''
 let baudRate = process.env.ESPBAUD || '115200'
 const passthrough = []
@@ -25,6 +26,8 @@ for (let i = 0; i < rawArgs.length; i++) {
     wifiSsid = rawArgs[++i]
   } else if ((arg === '--pass' || arg === '--password' || arg === '-p') && rawArgs[i + 1] !== undefined) {
     wifiPass = rawArgs[++i]
+  } else if (arg === '--token' && rawArgs[i + 1] !== undefined) {
+    apiToken = rawArgs[++i]
   } else if (arg === '--port' && rawArgs[i + 1] !== undefined) {
     serialPort = rawArgs[++i]
   } else if ((arg === '--baud' || arg === '-b') && rawArgs[i + 1] !== undefined) {
@@ -34,9 +37,9 @@ for (let i = 0; i < rawArgs.length; i++) {
   }
 }
 
-// Preserve cached WiFi credentials across sdkconfig / set-target fullclean rebuilds
+// Preserve cached WiFi credentials and API token across sdkconfig / set-target fullclean rebuilds
 const cmakeCachePath = resolve(targetDir, 'build', 'CMakeCache.txt')
-if ((!wifiSsid || !wifiPass) && existsSync(cmakeCachePath)) {
+if ((!wifiSsid || !wifiPass || !apiToken) && existsSync(cmakeCachePath)) {
   const cache = readFileSync(cmakeCachePath, 'utf8')
   if (!wifiSsid) {
     const m = cache.match(/^ESP32CAM_WIFI_SSID:STRING=(.*)$/m)
@@ -45,6 +48,10 @@ if ((!wifiSsid || !wifiPass) && existsSync(cmakeCachePath)) {
   if (!wifiPass) {
     const m = cache.match(/^ESP32CAM_WIFI_PASS:STRING=(.*)$/m)
     if (m?.[1]) wifiPass = m[1]
+  }
+  if (!apiToken) {
+    const m = cache.match(/^ESP32CAM_API_TOKEN:STRING=(.*)$/m)
+    if (m?.[1]) apiToken = m[1]
   }
 }
 
@@ -62,7 +69,10 @@ if (!idfPath) {
 const exportScript = resolve(idfPath, 'export.sh')
 
 function runShell(cmd, cwd = rootDir) {
-  console.log(`\n> ${cmd.replace(/ESP32CAM_WIFI_PASS='[^']*'/g, "ESP32CAM_WIFI_PASS='***'")}`)
+  const masked = cmd
+    .replace(/ESP32CAM_WIFI_PASS='[^']*'/g, "ESP32CAM_WIFI_PASS='***'")
+    .replace(/ESP32CAM_API_TOKEN='[^']*'/g, "ESP32CAM_API_TOKEN='***'")
+  console.log(`\n> ${masked}`)
   const res = spawnSync('bash', ['-lc', cmd], { cwd, stdio: 'inherit' })
   if (res.status !== 0) {
     process.exit(res.status ?? 1)
@@ -79,6 +89,7 @@ if (action === 'build' || action === 'run') {
 const cmakeDefs = []
 if (wifiSsid) cmakeDefs.push(`-DESP32CAM_WIFI_SSID=${shellQuote(wifiSsid)}`)
 if (wifiPass) cmakeDefs.push(`-DESP32CAM_WIFI_PASS=${shellQuote(wifiPass)}`)
+if (apiToken) cmakeDefs.push(`-DESP32CAM_API_TOKEN=${shellQuote(apiToken)}`)
 const defsStr = cmakeDefs.join(' ')
 const portStr = serialPort ? `-p ${shellQuote(serialPort)}` : ''
 const baudStr = baudRate ? `-b ${shellQuote(baudRate)}` : ''

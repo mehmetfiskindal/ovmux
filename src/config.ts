@@ -10,6 +10,8 @@ export interface DeviceConfig {
   audioGain: number
   autoRecord: boolean
   httpPort: number
+  apiToken: string
+  maxUploadMb: number
 }
 
 export const DEFAULT_CONFIG: DeviceConfig = {
@@ -24,6 +26,8 @@ export const DEFAULT_CONFIG: DeviceConfig = {
   audioGain: 2,
   autoRecord: false,
   httpPort: 80,
+  apiToken: '',
+  maxUploadMb: 128,
 }
 
 export function parseDeviceConfig(rawJson: string): DeviceConfig {
@@ -54,6 +58,12 @@ export function parseDeviceConfig(rawJson: string): DeviceConfig {
       typeof parsed.httpPort === 'number' && parsed.httpPort >= 1 && parsed.httpPort <= 65535
         ? parsed.httpPort | 0
         : DEFAULT_CONFIG.httpPort
+    const maxUploadMb =
+      typeof parsed.maxUploadMb === 'number' &&
+      parsed.maxUploadMb >= 1 &&
+      parsed.maxUploadMb <= 1024
+        ? parsed.maxUploadMb | 0
+        : DEFAULT_CONFIG.maxUploadMb
 
     return {
       wifiSsid: typeof parsed.wifiSsid === 'string' ? parsed.wifiSsid : DEFAULT_CONFIG.wifiSsid,
@@ -72,6 +82,8 @@ export function parseDeviceConfig(rawJson: string): DeviceConfig {
       audioGain,
       autoRecord: parsed.autoRecord === true,
       httpPort,
+      apiToken: typeof parsed.apiToken === 'string' ? parsed.apiToken : DEFAULT_CONFIG.apiToken,
+      maxUploadMb,
     }
   } catch {
     console.error('[OvMux] config.json gecersiz, varsayilan ayarlar kullaniliyor')

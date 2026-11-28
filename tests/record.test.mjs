@@ -10,6 +10,8 @@ import {
   buildFfmpegArgs,
   buildMp4OutputArgs,
   defaultRecordingFilename,
+  isValidApiToken,
+  isValidHost,
   isValidRemoteFilename,
   parseRecordArgs,
   resolveUniqueFilePath,
@@ -496,4 +498,81 @@ test('parseRecordArgs tracks whether --name was explicitly supplied', () => {
   const explicit = parseRecordArgs(['--ip', '192.168.1.50', '--out', '/tmp/clip.mp4', '--name', 'custom.mp4'])
   assert.equal(explicit.explicitName, true)
   assert.equal(explicit.remoteName, 'custom.mp4')
+})
+
+test('security validators reject unsafe hosts and CRLF tokens', () => {
+  assert.equal(isValidHost('192.168.1.50'), true)
+  assert.equal(isValidHost('ovmux.local'), true)
+  assert.equal(isValidHost('192.168.1.50@evil.com'), false)
+  assert.equal(isValidHost('192.168.1.50/path'), false)
+  assert.equal(isValidHost('-bad.host'), false)
+
+  assert.equal(isValidApiToken(''), true)
+  assert.equal(isValidApiToken('my-strong-token_123'), true)
+  assert.equal(isValidApiToken('bad\r\nX-Injected: 1'), false)
+
+  assert.throws(() => parseRecordArgs(['--ip', '192.168.1.50@evil.com']), /--ip/)
+  assert.throws(() => parseRecordArgs(['--ip', '192.168.1.50', '--token', 'bad\nline']), /token/i)
+})
+
+test('parseRecordArgs and buildFfmpegArgs propagate OVMUX_TOKEN as Bearer header', () => {
+  const opts = parseRecordArgs(
+    ['--ip', '192.168.1.50', '--mic', 'esp32'],
+    new Date(2026, 10, 28, 13, 40, 0),
+    { OVMUX_TOKEN: 'env-secret-token' }
+  )
+  assert.equal(opts.token, 'env-secret-token')
+
+  const args = buildFfmpegArgs(opts)
+  const headerIndices = args.reduce((acc, val, idx) => {
+    if (val === '-headers') acc.push(idx)
+    return acc
+  }, [])
+  assert.equal(headerIndices.length, 2)
+  assert.equal(args[headerIndices[0] + 1], 'Authorization: Bearer env-secret-token\r\n')
+  assert.equal(args[headerIndices[1] + 1], 'Authorization: Bearer env-secret-token\r\n')
+})
+
+test('uploadFileToSd sends Authorization Bearer header and rejects 401 cleanly', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ovmux-auth-test-'))
+  const filePath = join(dir, 'clip.mp4')
+  writeFileSync(filePath, Buffer.from('fake-mp4-data'))
+
+  let seenAuth = ''
+  const server = http.createServer((req, res) => {
+    seenAuth = req.headers.authorization || ''
+    if (seenAuth !== 'Bearer top-secret') {
+      res.writeHead(401, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: false, error: 'Yetkisiz erisim' }))
+      return
+    }
+    req.resume()
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, name: 'clip.mp4', size: 13 }))
+    })
+  })
+
+  try {
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address()
+
+    await assert.rejects(
+      () => uploadFileToSd({ filePath, ip: '127.0.0.1', port, remoteName: 'clip.mp4' }),
+      /HTTP 401.*Yetkisiz erisim/
+    )
+
+    const okRes = await uploadFileToSd({
+      filePath,
+      ip: '127.0.0.1',
+      port,
+      token: 'top-secret',
+      remoteName: 'clip.mp4',
+    })
+    assert.equal(seenAuth, 'Bearer top-secret')
+    assert.equal(okRes.ok, true)
+  } finally {
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
