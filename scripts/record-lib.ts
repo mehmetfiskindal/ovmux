@@ -1,12 +1,85 @@
 import { createReadStream, existsSync, statSync } from 'node:fs'
+import type { ReadStream } from 'node:fs'
 import http from 'node:http'
+import type { ClientRequest } from 'node:http'
 import { basename, dirname, join, resolve } from 'node:path'
+
+export type MicMode = 'pc' | 'esp32' | 'none'
+
+export interface RecordOptions {
+  help: boolean
+  listMics: boolean
+  ip: string
+  port: number
+  streamPort: number
+  token: string
+  mic: MicMode
+  micDevice: string
+  fps: string
+  crf: string
+  bitrate: string
+  duration: string
+  outPath: string
+  remoteName: string
+  explicitName: boolean
+  upload: boolean
+  deleteLocal: boolean
+}
+
+export interface Mp4OutputOptions {
+  fps: string
+  crf: string
+  bitrate: string
+  duration: string
+  outPath: string
+}
+
+export interface FfmpegRecordOptions extends Mp4OutputOptions {
+  ip: string
+  port: number
+  streamPort: number
+  token?: string
+  mic: MicMode
+  micDevice: string
+}
+
+export interface UploadProgress {
+  sent: number
+  total: number
+}
+
+export interface UploadFileToSdOptions {
+  filePath: string
+  ip: string
+  port?: number
+  token?: string
+  remoteName: string
+  onProgress?: (progress: UploadProgress) => void
+  timeoutMs?: number
+}
+
+export interface UploadFileToSdResult {
+  ok: true
+  name: string
+  size: number
+}
+
+interface SdUploadApiResponse {
+  ok?: boolean
+  name?: string
+  size?: number
+  error?: string
+}
 
 const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]+$/
 const SAFE_HOST_RE = /^[A-Za-z0-9.-]+$/
-const VALID_MICS = new Set(['pc', 'esp32', 'none'])
+const VALID_MICS: ReadonlySet<string> = new Set<MicMode>(['pc', 'esp32', 'none'])
 
-export function isValidHost(host) {
+function isMicMode(value: string): value is MicMode {
+  return VALID_MICS.has(value)
+}
+
+export function isValidHost(host: unknown): host is string {
   if (typeof host !== 'string' || host.length === 0 || host.length > 253) {
     return false
   }
@@ -16,14 +89,14 @@ export function isValidHost(host) {
   return SAFE_HOST_RE.test(host)
 }
 
-export function isValidApiToken(token) {
+export function isValidApiToken(token: unknown): token is string {
   if (typeof token !== 'string') {
     return false
   }
   return !/[\r\n]/.test(token) && token.length <= 200
 }
 
-export function isValidRemoteFilename(name) {
+export function isValidRemoteFilename(name: unknown): name is string {
   if (typeof name !== 'string' || name.length === 0 || name.length > 64) {
     return false
   }
@@ -33,8 +106,8 @@ export function isValidRemoteFilename(name) {
   return SAFE_FILENAME_RE.test(name)
 }
 
-export function defaultRecordingFilename(now = new Date()) {
-  const pad = (n) => String(n).padStart(2, '0')
+export function defaultRecordingFilename(now: Date = new Date()): string {
+  const pad = (n: number): string => String(n).padStart(2, '0')
   const y = now.getFullYear()
   const mo = pad(now.getMonth() + 1)
   const d = pad(now.getDate())
@@ -44,7 +117,7 @@ export function defaultRecordingFilename(now = new Date()) {
   return `rec_${y}${mo}${d}_${h}${mi}${s}.mp4`
 }
 
-export function makeIndexedFilename(baseName, index) {
+export function makeIndexedFilename(baseName: string, index: number): string {
   if (index === 0) return baseName
   const dot = baseName.lastIndexOf('.')
   const hasExt = dot > 0
@@ -60,7 +133,10 @@ export function makeIndexedFilename(baseName, index) {
   return `${stem}${suffix}${ext}`
 }
 
-export function resolveUniqueFilePath(filePath, checkExists = existsSync) {
+export function resolveUniqueFilePath(
+  filePath: string,
+  checkExists: (path: string) => boolean = existsSync,
+): string {
   const dir = dirname(filePath)
   const base = basename(filePath)
   for (let i = 0; i <= 9999; i++) {
@@ -72,7 +148,11 @@ export function resolveUniqueFilePath(filePath, checkExists = existsSync) {
   throw new Error(`Yeni kayit dosya adi olusturulamadi: ${filePath}`)
 }
 
-export function parseRecordArgs(argv, now = new Date(), env = process.env) {
+export function parseRecordArgs(
+  argv: readonly string[],
+  now: Date = new Date(),
+  env: Record<string, string | undefined> = process.env,
+): RecordOptions {
   const listMics = argv.includes('--list-mics')
   const help = argv.includes('--help') || argv.includes('-h')
 
@@ -98,7 +178,7 @@ export function parseRecordArgs(argv, now = new Date(), env = process.env) {
     }
   }
 
-  const getArg = (flag, fallback = '') => {
+  const getArg = (flag: string, fallback = ''): string => {
     const idx = argv.indexOf(flag)
     return idx !== -1 && argv[idx + 1] !== undefined ? argv[idx + 1] : fallback
   }
@@ -111,7 +191,7 @@ export function parseRecordArgs(argv, now = new Date(), env = process.env) {
     throw new Error(`Gecersiz --ip degeri: ${ip}`)
   }
 
-  const token = getArg('--token', (env && env.OVMUX_TOKEN) || '')
+  const token = getArg('--token', env.OVMUX_TOKEN || '')
   if (!isValidApiToken(token)) {
     throw new Error('Gecersiz --token / OVMUX_TOKEN degeri (satir sonu iceremez, maks. 200 karakter)')
   }
@@ -126,10 +206,11 @@ export function parseRecordArgs(argv, now = new Date(), env = process.env) {
     throw new Error(`Gecersiz --stream-port degeri: ${getArg('--stream-port')}`)
   }
 
-  const mic = getArg('--mic', 'pc').toLowerCase()
-  if (!VALID_MICS.has(mic)) {
-    throw new Error(`Gecersiz --mic degeri: ${mic} (secenekler: pc, esp32, none)`)
+  const micRaw = getArg('--mic', 'pc').toLowerCase()
+  if (!isMicMode(micRaw)) {
+    throw new Error(`Gecersiz --mic degeri: ${micRaw} (secenekler: pc, esp32, none)`)
   }
+  const mic: MicMode = micRaw
 
   const micDevice = getArg('--mic-device', 'default')
   const fps = getArg('--fps', '15')
@@ -153,7 +234,7 @@ export function parseRecordArgs(argv, now = new Date(), env = process.env) {
 
   if ((upload || rawName !== '') && !isValidRemoteFilename(remoteName)) {
     throw new Error(
-      `Gecersiz SD dosya adi: "${remoteName}" (yalnizca A-Z, 0-9, ., _, -; . ile baslayamaz, .. iceremez, maks. 64 karakter)`
+      `Gecersiz SD dosya adi: "${remoteName}" (yalnizca A-Z, 0-9, ., _, -; . ile baslayamaz, .. iceremez, maks. 64 karakter)`,
     )
   }
 
@@ -178,8 +259,8 @@ export function parseRecordArgs(argv, now = new Date(), env = process.env) {
   }
 }
 
-export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }) {
-  const args = []
+export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }: Mp4OutputOptions): string[] {
+  const args: string[] = []
   if (duration) {
     args.push('-t', String(duration))
   }
@@ -209,12 +290,12 @@ export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }) {
   return args
 }
 
-export function buildFfmpegArgs(opts) {
+export function buildFfmpegArgs(opts: FfmpegRecordOptions): string[] {
   const videoUrl = `http://${opts.ip}:${opts.streamPort}/stream`
   const audioUrl = `http://${opts.ip}:${opts.port}/audio`
   const authHeaderArgs = opts.token ? ['-headers', `Authorization: Bearer ${opts.token}\r\n`] : []
 
-  const args = [
+  const args: string[] = [
     '-use_wallclock_as_timestamps', '1',
     '-fflags', 'nobuffer',
     '-flags', 'low_delay',
@@ -248,7 +329,7 @@ export function uploadFileToSd({
   remoteName,
   onProgress,
   timeoutMs = 120000,
-}) {
+}: UploadFileToSdOptions): Promise<UploadFileToSdResult> {
   if (!isValidHost(ip)) {
     return Promise.reject(new Error(`Gecersiz ESP32-CAM IP/host degeri: ${ip}`))
   }
@@ -263,18 +344,19 @@ export function uploadFileToSd({
   try {
     total = statSync(filePath).size
   } catch (err) {
-    return Promise.reject(new Error(`Kayit dosyasi okunamadi (${filePath}): ${err.message}`))
+    const msg = err instanceof Error ? err.message : String(err)
+    return Promise.reject(new Error(`Kayit dosyasi okunamadi (${filePath}): ${msg}`))
   }
   if (total <= 0) {
     return Promise.reject(new Error(`Kayit dosyasi bos: ${filePath}`))
   }
 
-  return new Promise((resolvePromise, rejectPromise) => {
+  return new Promise<UploadFileToSdResult>((resolvePromise, rejectPromise) => {
     let settled = false
-    let fileStream = null
-    let req = null
+    let fileStream: ReadStream | null = null
+    let req: ClientRequest | null = null
 
-    const done = (err, val) => {
+    const done = (err: Error | null, val?: UploadFileToSdResult): void => {
       if (settled) return
       settled = true
       if (fileStream) {
@@ -285,11 +367,11 @@ export function uploadFileToSd({
         req.destroy()
       }
       if (err) rejectPromise(err)
-      else resolvePromise(val)
+      else if (val) resolvePromise(val)
     }
 
     const path = `/api/sd/upload?name=${encodeURIComponent(remoteName)}`
-    const headers = {
+    const headers: Record<string, string> = {
       'Content-Type': 'application/octet-stream',
       'Content-Length': String(total),
     }
@@ -305,14 +387,14 @@ export function uploadFileToSd({
         headers,
       },
       (res) => {
-        const chunks = []
-        res.on('data', (chunk) => chunks.push(chunk))
+        const chunks: Buffer[] = []
+        res.on('data', (chunk: Buffer) => chunks.push(chunk))
         res.on('aborted', () => done(new Error('ESP32-CAM yaniti yarida kesildi')))
         res.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8')
-          let parsed = null
+          let parsed: SdUploadApiResponse | null = null
           try {
-            parsed = JSON.parse(text)
+            parsed = JSON.parse(text) as SdUploadApiResponse
           } catch {
             parsed = null
           }
@@ -334,7 +416,7 @@ export function uploadFileToSd({
     )
 
     req.setTimeout(timeoutMs, () => {
-      req.destroy(new Error(`SD yukleme zaman asimina ugradi (${timeoutMs} ms)`))
+      req?.destroy(new Error(`SD yukleme zaman asimina ugradi (${timeoutMs} ms)`))
     })
 
     req.on('error', (err) => {
@@ -343,9 +425,9 @@ export function uploadFileToSd({
 
     fileStream = createReadStream(filePath)
     let sent = 0
-    fileStream.on('data', (chunk) => {
+    fileStream.on('data', (chunk: string | Buffer) => {
       if (settled) return
-      sent += chunk.length
+      sent += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length
       if (typeof onProgress === 'function') {
         onProgress({ sent, total })
       }

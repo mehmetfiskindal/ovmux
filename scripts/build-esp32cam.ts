@@ -4,7 +4,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 
-function detectDefaultSerialPort() {
+type BuildAction = 'build' | 'flash' | 'monitor' | 'run'
+
+function detectDefaultSerialPort(): string {
   if (process.platform !== 'linux') return ''
   try {
     const devs = readdirSync('/dev')
@@ -18,10 +20,10 @@ function detectDefaultSerialPort() {
 
 const rootDir = resolve(import.meta.dirname, '..')
 const targetDir = resolve(rootDir, 'esp32cam-target')
-const action = process.argv[2] || 'build'
+const action = (process.argv[2] || 'build') as BuildAction | string
 const rawArgs = process.argv.slice(3)
 
-function shellQuote(val) {
+function shellQuote(val: string): string {
   return `'${String(val).replace(/'/g, `'\\''`)}'`
 }
 
@@ -30,7 +32,7 @@ let wifiPass = process.env.WIFI_PASS || ''
 let apiToken = process.env.OVMUX_TOKEN || ''
 let serialPort = process.env.ESPPORT || ''
 let baudRate = process.env.ESPBAUD || '115200'
-const passthrough = []
+const passthrough: string[] = []
 
 for (let i = 0; i < rawArgs.length; i++) {
   const arg = rawArgs[i]
@@ -80,7 +82,7 @@ const candidateIdfPaths = [
   process.env.IDF_PATH,
   resolve(homedir(), 'esp32', 'esp-idf-v6.2-dev'),
   resolve(homedir(), 'esp', 'esp-idf'),
-].filter(Boolean)
+].filter((p): p is string => Boolean(p))
 
 const idfPath = candidateIdfPaths.find((p) => existsSync(resolve(p, 'export.sh')))
 if (!idfPath) {
@@ -89,7 +91,7 @@ if (!idfPath) {
 }
 const exportScript = resolve(idfPath, 'export.sh')
 
-function runShell(cmd, cwd = rootDir) {
+function runShell(cmd: string, cwd = rootDir): void {
   const masked = cmd
     .replace(/ESP32CAM_WIFI_PASS='[^']*'/g, "ESP32CAM_WIFI_PASS='***'")
     .replace(/ESP32CAM_API_TOKEN='[^']*'/g, "ESP32CAM_API_TOKEN='***'")
@@ -107,7 +109,7 @@ if (action === 'build' || action === 'run') {
 }
 
 // 2. Build idf.py arguments
-const cmakeDefs = []
+const cmakeDefs: string[] = []
 if (wifiSsid) cmakeDefs.push(`-DESP32CAM_WIFI_SSID=${shellQuote(wifiSsid)}`)
 if (wifiPass) cmakeDefs.push(`-DESP32CAM_WIFI_PASS=${shellQuote(wifiPass)}`)
 if (apiToken) cmakeDefs.push(`-DESP32CAM_API_TOKEN=${shellQuote(apiToken)}`)

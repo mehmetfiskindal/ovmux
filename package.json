@@ -27,15 +27,15 @@
     "iot"
   ],
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "compile:cpp": "geatsc compile src/index.ts --out-dir esp32cam-target/main/generated --project tsconfig.json --target cpp --entry-symbol gea_app_main",
-    "build:firmware": "node scripts/build-esp32cam.mjs build",
-    "flash": "node scripts/build-esp32cam.mjs flash",
-    "monitor": "node scripts/build-esp32cam.mjs monitor",
-    "run": "node scripts/build-esp32cam.mjs run",
-    "relay": "node scripts/relay-rtmp.mjs",
-    "record": "node scripts/record.mjs",
-    "test": "node --test tests/*.test.mjs"
+    "build:firmware": "node scripts/build-esp32cam.ts build",
+    "flash": "node scripts/build-esp32cam.ts flash",
+    "monitor": "node scripts/build-esp32cam.ts monitor",
+    "run": "node scripts/build-esp32cam.ts run",
+    "relay": "node scripts/relay-rtmp.ts",
+    "record": "node scripts/record.ts",
+    "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
     "@geastack/core": "^0.1.54"

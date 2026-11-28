@@ -10,6 +10,15 @@
 
 ![ESP32-CAM Wiring & Reference Cheatsheet](docs/esp32cam-cheatsheet.png)
 
+## Why OvMux?
+
+Classic ESP32-CAM boards are inexpensive, but recording synchronized audio + video `.mp4` files or streaming live to YouTube/Twitch (RTMP) usually requires cobbling together multiple tools. **OvMux** brings everything into one open-source workflow:
+
+- **Solder-Free & Plug-and-Play:** Flash via a standard 4-wire USB-UART adapter and use your Bluetooth headset mic to record `.mp4` or stream live without soldering.
+- **One-Command Recording & Live Streaming:** Combine video + audio and auto-upload to the ESP32-CAM MicroSD card with `npm run record`, or stream to YouTube, Twitch, Kick, and custom RTMP servers with `npm run relay`.
+- **Full Local Control:** Built-in web dashboard, 1-bit MicroSD storage, flash LED control, SoftAP fallback (`OvMux-CAM`), and optional `apiToken` authentication.
+- **Growing Hardware Support:** Multi-board support (ESP32-S3, XIAO Sense, M5Stack, ESP-EYE, etc.) is tracked in [Issue #1](https://github.com/mehmetfiskindal/ovmux/issues/1). Showcase copy: [EN](docs/PROMO.en.md) · [TR](docs/PROMO.tr.md).
+
 ## Features
 
 - **OV2640 Camera (High-FPS MJPEG)**: AI-Thinker ESP32-CAM pinout with PSRAM-backed double buffering, dedicated Core-1 streaming server (`:81/stream`), and instant JPEG snapshots (`/capture`).

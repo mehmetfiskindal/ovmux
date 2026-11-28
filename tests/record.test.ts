@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -16,7 +17,23 @@ import {
   parseRecordArgs,
   resolveUniqueFilePath,
   uploadFileToSd,
-} from '../scripts/record-lib.mjs'
+} from '../scripts/record-lib.ts'
+import type { UploadProgress } from '../scripts/record-lib.ts'
+
+interface FfprobeStream {
+  codec_name?: string
+  nb_frames?: string
+}
+
+interface FfprobeOutput {
+  streams: FfprobeStream[]
+}
+
+function getBoundPort(server: http.Server): number {
+  const addr = server.address() as AddressInfo | null
+  assert.ok(addr && typeof addr === 'object', 'expected bound AddressInfo')
+  return addr.port
+}
 
 test('isValidRemoteFilename accepts safe names and rejects unsafe ones', () => {
   assert.equal(isValidRemoteFilename('rec_20261128_134000.mp4'), true)
@@ -173,7 +190,7 @@ test('uploadFileToSd streams exact bytes, reports progress, and handles server e
   for (let i = 0; i < payload.length; i++) payload[i] = i & 0xff
   writeFileSync(filePath, payload)
 
-  let mode = 'ok'
+  let mode: 'ok' | 'busy' | 'nosd' | 'disconnect' = 'ok'
   let receivedUrl = ''
   let receivedLen = ''
   let receivedBody = Buffer.alloc(0)
@@ -189,8 +206,8 @@ test('uploadFileToSd streams exact bytes, reports progress, and handles server e
       return
     }
 
-    const chunks = []
-    req.on('data', (c) => chunks.push(c))
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
     req.on('end', () => {
       receivedBody = Buffer.concat(chunks)
       if (mode === 'busy') {
@@ -208,12 +225,12 @@ test('uploadFileToSd streams exact bytes, reports progress, and handles server e
     })
   })
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = getBoundPort(server)
 
   try {
     // 1. Success upload
-    const progressEvents = []
+    const progressEvents: UploadProgress[] = []
     const result = await uploadFileToSd({
       filePath,
       ip: '127.0.0.1',
@@ -227,14 +244,14 @@ test('uploadFileToSd streams exact bytes, reports progress, and handles server e
     assert.equal(Buffer.compare(receivedBody, payload), 0)
     assert.deepEqual(result, { ok: true, name: 'clip.mp4', size: 65536 })
     assert.ok(progressEvents.length > 0)
-    assert.equal(progressEvents.at(-1).sent, 65536)
-    assert.equal(progressEvents.at(-1).total, 65536)
+    assert.equal(progressEvents.at(-1)?.sent, 65536)
+    assert.equal(progressEvents.at(-1)?.total, 65536)
 
     // 2. 409 Busy error
     mode = 'busy'
     await assert.rejects(
       () => uploadFileToSd({ filePath, ip: '127.0.0.1', port, remoteName: 'clip.mp4' }),
-      /SD kart mesgul/
+      /SD kart mesgul/,
     )
     assert.equal(existsSync(filePath), true)
 
@@ -242,14 +259,14 @@ test('uploadFileToSd streams exact bytes, reports progress, and handles server e
     mode = 'nosd'
     await assert.rejects(
       () => uploadFileToSd({ filePath, ip: '127.0.0.1', port, remoteName: 'clip.mp4' }),
-      /MicroSD kart hazir degil/
+      /MicroSD kart hazir degil/,
     )
     assert.equal(existsSync(filePath), true)
 
     // 4. Premature disconnect mid-upload
     mode = 'disconnect'
     await assert.rejects(
-      () => uploadFileToSd({ filePath, ip: '127.0.0.1', port, remoteName: 'clip.mp4' })
+      () => uploadFileToSd({ filePath, ip: '127.0.0.1', port, remoteName: 'clip.mp4' }),
     )
     assert.equal(existsSync(filePath), true)
   } finally {
@@ -273,12 +290,12 @@ test('real FFmpeg output flags + graceful q stop produce playable H.264 + AAC MP
 
     const child = spawn('ffmpeg', args, { stdio: ['pipe', 'ignore', 'pipe'] })
     let stderr = ''
-    child.stderr.on('data', (d) => { stderr += d.toString() })
+    child.stderr.on('data', (d: Buffer) => { stderr += d.toString() })
 
     await new Promise((resolve) => setTimeout(resolve, 1100))
     child.stdin.write('q\n')
 
-    const code = await new Promise((resolve, reject) => {
+    const code = await new Promise<number | null>((resolve, reject) => {
       child.on('error', reject)
       child.on('exit', (exitCode) => resolve(exitCode))
     })
@@ -289,10 +306,10 @@ test('real FFmpeg output flags + graceful q stop produce playable H.264 + AAC MP
     const probe = spawnSync(
       'ffprobe',
       ['-v', 'error', '-show_streams', '-of', 'json', outPath],
-      { encoding: 'utf8' }
+      { encoding: 'utf8' },
     )
     assert.equal(probe.status, 0, probe.stderr)
-    const parsed = JSON.parse(probe.stdout)
+    const parsed = JSON.parse(probe.stdout) as FfprobeOutput
     const codecs = parsed.streams.map((s) => s.codec_name)
     assert.ok(codecs.includes('h264'), `expected h264 stream, got ${codecs}`)
     assert.ok(codecs.includes('aac'), `expected aac stream, got ${codecs}`)
@@ -301,7 +318,7 @@ test('real FFmpeg output flags + graceful q stop produce playable H.264 + AAC MP
   }
 })
 
-test('record.mjs handles process-group SIGINT (Ctrl+C) cleanly and uploads playable MP4', async () => {
+test('record.ts handles process-group SIGINT (Ctrl+C) cleanly and uploads playable MP4', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'esp32cam-ctrlc-test-'))
   const outPath = join(dir, 'ctrlc.mp4')
   const uploadedPath = join(dir, 'uploaded.mp4')
@@ -314,13 +331,13 @@ test('record.mjs handles process-group SIGINT (Ctrl+C) cleanly and uploads playa
       '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:r=15:d=0.1',
       '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-',
     ],
-    { maxBuffer: 1024 * 1024 }
+    { maxBuffer: 1024 * 1024 },
   )
   assert.equal(jpegRes.status, 0, 'failed to synthesize test JPEG frame')
   const jpegFrame = jpegRes.stdout
   assert.ok(jpegFrame.length > 100)
 
-  const streamTimers = new Set()
+  const streamTimers = new Set<ReturnType<typeof setInterval>>()
   let uploadedUrl = ''
   let uploadedBuf = Buffer.alloc(0)
 
@@ -330,10 +347,10 @@ test('record.mjs handles process-group SIGINT (Ctrl+C) cleanly and uploads playa
         'Content-Type': 'multipart/x-mixed-replace;boundary=geastackframe',
         'Cache-Control': 'no-cache',
       })
-      const sendFrame = () => {
+      const sendFrame = (): void => {
         if (res.writableEnded || res.destroyed) return
         res.write(
-          `\r\n--geastackframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpegFrame.length}\r\n\r\n`
+          `\r\n--geastackframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpegFrame.length}\r\n\r\n`,
         )
         res.write(jpegFrame)
       }
@@ -349,8 +366,8 @@ test('record.mjs handles process-group SIGINT (Ctrl+C) cleanly and uploads playa
 
     if (req.method === 'POST' && req.url?.startsWith('/api/sd/upload?')) {
       uploadedUrl = req.url
-      const chunks = []
-      req.on('data', (c) => chunks.push(c))
+      const chunks: Buffer[] = []
+      req.on('data', (c: Buffer) => chunks.push(c))
       req.on('end', () => {
         uploadedBuf = Buffer.concat(chunks)
         writeFileSync(uploadedPath, uploadedBuf)
@@ -364,52 +381,54 @@ test('record.mjs handles process-group SIGINT (Ctrl+C) cleanly and uploads playa
     res.end('not found')
   })
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = getBoundPort(server)
 
   try {
-    // Spawn record.mjs in its own process group so kill(-pid, 'SIGINT') simulates real terminal Ctrl+C
+    // Spawn record.ts in its own process group so kill(-pid, 'SIGINT') simulates real terminal Ctrl+C
     const cli = spawn(
       process.execPath,
       [
-        'scripts/record.mjs',
+        'scripts/record.ts',
         '--ip', '127.0.0.1',
         '--port', String(port),
         '--stream-port', String(port),
         '--mic', 'none',
         '--out', outPath,
       ],
-      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] }
+      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
     )
+    assert.ok(cli.pid, 'expected spawned CLI pid')
+    const cliPid = cli.pid
 
     let stdout = ''
     let stderr = ''
-    cli.stdout.on('data', (d) => { stdout += d.toString() })
-    cli.stderr.on('data', (d) => { stderr += d.toString() })
+    cli.stdout.on('data', (d: Buffer) => { stdout += d.toString() })
+    cli.stderr.on('data', (d: Buffer) => { stderr += d.toString() })
 
     await new Promise((resolve) => setTimeout(resolve, 1400))
-    process.kill(-cli.pid, 'SIGINT')
+    process.kill(-cliPid, 'SIGINT')
 
-    const code = await new Promise((resolve, reject) => {
+    const code = await new Promise<number | null>((resolve, reject) => {
       const killer = setTimeout(() => {
-        try { process.kill(-cli.pid, 'SIGKILL') } catch {}
-        reject(new Error(`record.mjs hung after SIGINT\nstdout: ${stdout}\nstderr: ${stderr}`))
+        try { process.kill(-cliPid, 'SIGKILL') } catch {}
+        reject(new Error(`record.ts hung after SIGINT\nstdout: ${stdout}\nstderr: ${stderr}`))
       }, 10000)
       cli.on('error', (err) => { clearTimeout(killer); reject(err) })
       cli.on('exit', (exitCode) => { clearTimeout(killer); resolve(exitCode) })
     })
 
-    assert.equal(code, 0, `record.mjs exited ${code} instead of 0\nstdout: ${stdout}\nstderr: ${stderr}`)
+    assert.equal(code, 0, `record.ts exited ${code} instead of 0\nstdout: ${stdout}\nstderr: ${stderr}`)
     assert.equal(uploadedUrl, '/api/sd/upload?name=ctrlc.mp4')
     assert.ok(uploadedBuf.length > 0)
 
     const probe = spawnSync(
       'ffprobe',
       ['-v', 'error', '-show_streams', '-of', 'json', uploadedPath],
-      { encoding: 'utf8' }
+      { encoding: 'utf8' },
     )
     assert.equal(probe.status, 0, probe.stderr)
-    const streams = JSON.parse(probe.stdout).streams
+    const streams = (JSON.parse(probe.stdout) as FfprobeOutput).streams
     const videoStream = streams.find((s) => s.codec_name === 'h264')
     const audioStream = streams.find((s) => s.codec_name === 'aac')
     assert.ok(videoStream, `expected h264 in uploaded MP4, got ${streams.map((s) => s.codec_name)}`)
@@ -428,14 +447,14 @@ test('uploadFileToSd stops reading fileStream immediately on early 409 response'
   const filePath = join(dir, 'big.mp4')
   writeFileSync(filePath, Buffer.alloc(8 * 1024 * 1024, 0x41))
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer((_req, res) => {
     // Reply 409 immediately without draining request body
     res.writeHead(409, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ ok: false, error: 'SD kart mesgul' }))
   })
 
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const { port } = server.address()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = getBoundPort(server)
 
   try {
     let settled = false
@@ -452,7 +471,7 @@ test('uploadFileToSd stops reading fileStream immediately on early 409 response'
             if (settled) progressAfterSettled++
           },
         }),
-      /SD kart mesgul/
+      /SD kart mesgul/,
     )
     settled = true
 
@@ -484,7 +503,7 @@ test('resolveUniqueFilePath never overwrites existing recordings and increments 
     writeFileSync(longBase, 'long')
     const longNext = resolveUniqueFilePath(longBase)
     assert.ok(longNext.endsWith('_1.mp4'))
-    assert.ok(longNext.split('/').at(-1).length <= 64)
+    assert.ok((longNext.split('/').at(-1)?.length ?? 0) <= 64)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -519,12 +538,12 @@ test('parseRecordArgs and buildFfmpegArgs propagate OVMUX_TOKEN as Bearer header
   const opts = parseRecordArgs(
     ['--ip', '192.168.1.50', '--mic', 'esp32'],
     new Date(2026, 10, 28, 13, 40, 0),
-    { OVMUX_TOKEN: 'env-secret-token' }
+    { OVMUX_TOKEN: 'env-secret-token' },
   )
   assert.equal(opts.token, 'env-secret-token')
 
   const args = buildFfmpegArgs(opts)
-  const headerIndices = args.reduce((acc, val, idx) => {
+  const headerIndices = args.reduce<number[]>((acc, val, idx) => {
     if (val === '-headers') acc.push(idx)
     return acc
   }, [])
@@ -554,12 +573,12 @@ test('uploadFileToSd sends Authorization Bearer header and rejects 401 cleanly',
   })
 
   try {
-    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const { port } = server.address()
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = getBoundPort(server)
 
     await assert.rejects(
       () => uploadFileToSd({ filePath, ip: '127.0.0.1', port, remoteName: 'clip.mp4' }),
-      /HTTP 401.*Yetkisiz erisim/
+      /HTTP 401.*Yetkisiz erisim/,
     )
 
     const okRes = await uploadFileToSd({

@@ -74,7 +74,7 @@ npm run monitor
 # Tek komutla derle + yükle + izle
 npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
 ```
-> **Ortam değişkenleri:** `WIFI_SSID`, `WIFI_PASS`, `OVMUX_TOKEN`, `ESPPORT`, `ESPBAUD` desteklenir. `build-esp32cam.mjs` önceki derlemedeki `CMakeCache.txt` değerlerini korur ve konsol çıktısında şifre/token bilgisini maskeler.
+> **Ortam değişkenleri:** `WIFI_SSID`, `WIFI_PASS`, `OVMUX_TOKEN`, `ESPPORT`, `ESPBAUD` desteklenir. `build-esp32cam.ts` önceki derlemedeki `CMakeCache.txt` değerlerini korur ve konsol çıktısında şifre/token bilgisini maskeler.
 
 ---
 

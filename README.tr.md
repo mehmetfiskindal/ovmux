@@ -10,6 +10,15 @@
 
 ![ESP32-CAM Bağlantı ve Hızlı Başvuru Şeması](docs/esp32cam-cheatsheet.png)
 
+## Neden OvMux?
+
+Klasik ESP32-CAM kartları düşük maliyetli olsa da tek başına ses kaydı, senkron `.mp4` üretimi veya YouTube/Twitch canlı yayını (RTMP) için ek kurulum gerektirir. **OvMux** bu boşluğu tek bir açık kaynaklı araç setinde kapatır:
+
+- **Tak-Çalıştır & Lehimsiz:** Standart 4 kablolu USB-UART bağlantısıyla yükleyin; Bluetooth kulaklık mikrofonunuzu kullanarak hiç lehim yapmadan sesli `.mp4` kaydedin veya canlı yayın açın.
+- **Tek Komutla Senkron Kayıt & Yayın:** `npm run record` ile video + sesi birleştirip doğrudan ESP32-CAM'in MicroSD kartına aktarın; `npm run relay` ile YouTube, Twitch, Kick veya özel RTMP sunucularına yayın yapın.
+- **Tam Yerel Kontrol:** Dahili web paneli, 1-bit MicroSD kayıt, flaş LED kontrolü, SoftAP yedek modu (`OvMux-CAM`) ve opsiyonel `apiToken` korumasıyla yerel ağda güvenle çalışır.
+- **Genişleyen Donanım Desteği:** Yeni kameralı kartlar (ESP32-S3, XIAO Sense, M5Stack, ESP-EYE vb.) için çoklu kart desteği yol haritası [Issue #1](https://github.com/mehmetfiskindal/ovmux/issues/1) üzerinden takip edilmektedir. Tanıtım metinleri: [TR](docs/PROMO.tr.md) · [EN](docs/PROMO.en.md).
+
 ## Özellikler
 
 - **OV2640 Kamera (Yüksek FPS MJPEG)**: AI-Thinker ESP32-CAM pin düzeni, PSRAM çift tamponlu akış, adanmış Core-1 yayın sunucusu (`:81/stream`) ve anlık JPEG fotoğraf (`/capture`).

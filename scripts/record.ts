@@ -18,9 +18,10 @@ import {
   parseRecordArgs,
   resolveUniqueFilePath,
   uploadFileToSd,
-} from './record-lib.mjs'
+} from './record-lib.ts'
+import type { RecordOptions } from './record-lib.ts'
 
-function printUsage() {
+function printUsage(): void {
   console.log(`Kullanim:
   # Bluetooth kulaklik (varsayilan PC mikrofonu) + ESP32-CAM -> MP4 & otomatik SD kart:
   npm run record -- --ip <ESP32_IP>
@@ -56,7 +57,7 @@ Opsiyonel:
   --delete-local        SD yukleme basariliysa yerel kopyayi sil`)
 }
 
-function listMicrophones() {
+function listMicrophones(): never {
   const wp = spawnSync('wpctl', ['status'], { encoding: 'utf8' })
   if (!wp.error && wp.status === 0) {
     const lines = wp.stdout.split('\n')
@@ -76,12 +77,13 @@ function listMicrophones() {
   process.exit(1)
 }
 
-async function main() {
-  let opts
+async function main(): Promise<void> {
+  let opts: RecordOptions
   try {
     opts = parseRecordArgs(process.argv.slice(2))
   } catch (err) {
-    console.error(`Hata: ${err.message}\n`)
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error(`Hata: ${msg}\n`)
     printUsage()
     process.exit(1)
   }
@@ -120,7 +122,7 @@ async function main() {
   console.log('Kaydi durdurmak ve MP4 dosyasini kapatmak icin Ctrl+C basin...\n')
 
   const ffmpegArgs = buildFfmpegArgs(opts)
-  // Spawn detached so terminal Ctrl+C (SIGINT) hits only record.mjs, letting us
+  // Spawn detached so terminal Ctrl+C (SIGINT) hits only record.ts, letting us
   // stop ffmpeg cleanly via 'q\n' (exit 0) instead of ffmpeg exiting 255 on SIGINT.
   const child = spawn('ffmpeg', ffmpegArgs, {
     detached: true,
@@ -130,10 +132,10 @@ async function main() {
 
   let stopRequested = false
   let forceKilled = false
-  let termFallbackTimer = null
-  let killFallbackTimer = null
+  let termFallbackTimer: ReturnType<typeof setTimeout> | null = null
+  let killFallbackTimer: ReturnType<typeof setTimeout> | null = null
 
-  const clearStopTimers = () => {
+  const clearStopTimers = (): void => {
     if (termFallbackTimer) {
       clearTimeout(termFallbackTimer)
       termFallbackTimer = null
@@ -144,7 +146,7 @@ async function main() {
     }
   }
 
-  const killChild = (sig) => {
+  const killChild = (sig: NodeJS.Signals): void => {
     try {
       if (child.pid) process.kill(-child.pid, sig)
     } catch {
@@ -154,14 +156,14 @@ async function main() {
     }
   }
 
-  const cleanupOrphan = () => {
+  const cleanupOrphan = (): void => {
     if (child.exitCode === null && child.signalCode === null) {
       killChild('SIGKILL')
     }
   }
   process.once('exit', cleanupOrphan)
 
-  const handleStopSignal = () => {
+  const handleStopSignal = (): void => {
     if (!stopRequested) {
       stopRequested = true
       console.log('\nKayit durduruluyor, MP4 basligi kapatiliyor...')
@@ -193,7 +195,7 @@ async function main() {
 
   let exitCode = 1
   try {
-    exitCode = await new Promise((resolvePromise, rejectPromise) => {
+    exitCode = await new Promise<number>((resolvePromise, rejectPromise) => {
       child.on('error', (err) => {
         clearStopTimers()
         rejectPromise(err)
@@ -204,10 +206,11 @@ async function main() {
       })
     })
   } catch (err) {
-    if (err.code === 'ENOENT') {
+    const nodeErr = err as NodeJS.ErrnoException
+    if (nodeErr.code === 'ENOENT') {
       console.error('ffmpeg bulunamadi! Kurulum: sudo apt install ffmpeg')
     } else {
-      console.error('ffmpeg baslatma hatasi:', err.message)
+      console.error('ffmpeg baslatma hatasi:', nodeErr.message)
     }
     process.exit(1)
   } finally {
@@ -264,10 +267,11 @@ async function main() {
     }
   } catch (err) {
     process.stdout.write('\n')
-    console.error(`Hata: ${err.message}`)
+    const msg = err instanceof Error ? err.message : String(err)
+    console.error(`Hata: ${msg}`)
     console.error(`Yerel kaydiniz korundu: ${opts.outPath}`)
     process.exit(1)
   }
 }
 
-main()
+void main()

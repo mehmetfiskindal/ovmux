@@ -13,16 +13,16 @@
  *   npm run relay -- --list-mics
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { isValidApiToken, isValidHost } from './record-lib.mjs'
+import { isValidApiToken, isValidHost } from './record-lib.ts'
 
-const PLATFORMS = {
+const PLATFORMS: Record<string, string> = {
   youtube: 'rtmp://a.rtmp.youtube.com/live2/',
   twitch: 'rtmp://live.twitch.tv/app/',
   kick: 'rtmps://fa723fc1b171.global-contribute.live-video.net/app/',
   facebook: 'rtmps://live-api-s.facebook.com:443/rtmp/',
 }
 
-function getArg(flag, fallback = '') {
+function getArg(flag: string, fallback = ''): string {
   const idx = process.argv.indexOf(flag)
   return idx !== -1 && process.argv[idx + 1] ? process.argv[idx + 1] : fallback
 }
@@ -108,7 +108,7 @@ const videoUrl = `http://${ip}:${streamPort}/stream`
 const audioUrl = `http://${ip}:${port}/audio`
 const authHeaderArgs = token ? ['-headers', `Authorization: Bearer ${token}\r\n`] : []
 
-const ffmpegArgs = [
+const ffmpegArgs: string[] = [
   '-use_wallclock_as_timestamps', '1',
   '-fflags', 'nobuffer',
   '-flags', 'low_delay',
@@ -158,10 +158,11 @@ ffmpegArgs.push(
 
 const child = spawn('ffmpeg', ffmpegArgs, { stdio: 'inherit' })
 child.on('error', (err) => {
-  if (err.code === 'ENOENT') {
+  const nodeErr = err as NodeJS.ErrnoException
+  if (nodeErr.code === 'ENOENT') {
     console.error('ffmpeg bulunamadi! Kurulum: sudo apt install ffmpeg')
   } else {
-    console.error('ffmpeg hatasi:', err.message)
+    console.error('ffmpeg hatasi:', nodeErr.message)
   }
   process.exit(1)
 })
