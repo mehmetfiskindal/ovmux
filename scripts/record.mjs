@@ -11,9 +11,14 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 
-import { buildFfmpegArgs, parseRecordArgs, uploadFileToSd } from './record-lib.mjs'
+import {
+  buildFfmpegArgs,
+  parseRecordArgs,
+  resolveUniqueFilePath,
+  uploadFileToSd,
+} from './record-lib.mjs'
 
 function printUsage() {
   console.log(`Kullanim:
@@ -90,6 +95,11 @@ async function main() {
   }
 
   mkdirSync(dirname(opts.outPath), { recursive: true })
+  // Never overwrite an existing local recording; always allocate a brand-new filename.
+  opts.outPath = resolveUniqueFilePath(opts.outPath)
+  if (!opts.explicitName) {
+    opts.remoteName = basename(opts.outPath)
+  }
 
   const videoUrl = `http://${opts.ip}:${opts.streamPort}/stream`
   const audioDesc = opts.mic === 'pc'

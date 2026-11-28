@@ -12,6 +12,7 @@ import {
   defaultRecordingFilename,
   isValidRemoteFilename,
   parseRecordArgs,
+  resolveUniqueFilePath,
   uploadFileToSd,
 } from '../scripts/record-lib.mjs'
 
@@ -123,6 +124,8 @@ test('buildFfmpegArgs builds valid FFmpeg args for pc, esp32, none, duration, an
   assert.ok(pcArgs.includes('aac'))
   assert.ok(pcArgs.includes('-movflags'))
   assert.ok(pcArgs.includes('+faststart'))
+  assert.ok(pcArgs.includes('-n'))
+  assert.ok(!pcArgs.includes('-y'))
   assert.equal(pcArgs.at(-1), '/tmp/out.mp4')
 
   const espArgs = buildFfmpegArgs({
@@ -458,4 +461,39 @@ test('uploadFileToSd stops reading fileStream immediately on early 409 response'
     server.close()
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('resolveUniqueFilePath never overwrites existing recordings and increments suffix', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'esp32cam-unique-test-'))
+  try {
+    const base = join(dir, 'clip.mp4')
+    assert.equal(resolveUniqueFilePath(base), base)
+
+    writeFileSync(base, 'first')
+    const second = resolveUniqueFilePath(base)
+    assert.equal(second, join(dir, 'clip_1.mp4'))
+
+    writeFileSync(second, 'second')
+    const third = resolveUniqueFilePath(base)
+    assert.equal(third, join(dir, 'clip_2.mp4'))
+
+    // Long 64-char filename keeps valid <=64 char basename
+    const longBase = join(dir, `${'a'.repeat(60)}.mp4`)
+    writeFileSync(longBase, 'long')
+    const longNext = resolveUniqueFilePath(longBase)
+    assert.ok(longNext.endsWith('_1.mp4'))
+    assert.ok(longNext.split('/').at(-1).length <= 64)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('parseRecordArgs tracks whether --name was explicitly supplied', () => {
+  const implicit = parseRecordArgs(['--ip', '192.168.1.50', '--out', '/tmp/clip.mp4'])
+  assert.equal(implicit.explicitName, false)
+  assert.equal(implicit.remoteName, 'clip.mp4')
+
+  const explicit = parseRecordArgs(['--ip', '192.168.1.50', '--out', '/tmp/clip.mp4', '--name', 'custom.mp4'])
+  assert.equal(explicit.explicitName, true)
+  assert.equal(explicit.remoteName, 'custom.mp4')
 })

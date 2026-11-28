@@ -1,6 +1,6 @@
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, existsSync, statSync } from 'node:fs'
 import http from 'node:http'
-import { basename, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 
 const SAFE_FILENAME_RE = /^[A-Za-z0-9._-]+$/
 const VALID_MICS = new Set(['pc', 'esp32', 'none'])
@@ -26,6 +26,34 @@ export function defaultRecordingFilename(now = new Date()) {
   return `rec_${y}${mo}${d}_${h}${mi}${s}.mp4`
 }
 
+export function makeIndexedFilename(baseName, index) {
+  if (index === 0) return baseName
+  const dot = baseName.lastIndexOf('.')
+  const hasExt = dot > 0
+  let stem = hasExt ? baseName.slice(0, dot) : baseName
+  const ext = hasExt ? baseName.slice(dot) : ''
+  const suffix = `_${index}`
+  const maxLen = 64
+  if (stem.length + suffix.length + ext.length > maxLen) {
+    const reserved = suffix.length + ext.length
+    const maxStem = reserved < maxLen ? maxLen - reserved : 1
+    stem = stem.slice(0, maxStem)
+  }
+  return `${stem}${suffix}${ext}`
+}
+
+export function resolveUniqueFilePath(filePath, checkExists = existsSync) {
+  const dir = dirname(filePath)
+  const base = basename(filePath)
+  for (let i = 0; i <= 9999; i++) {
+    const candidate = join(dir, makeIndexedFilename(base, i))
+    if (!checkExists(candidate)) {
+      return candidate
+    }
+  }
+  throw new Error(`Yeni kayit dosya adi olusturulamadi: ${filePath}`)
+}
+
 export function parseRecordArgs(argv, now = new Date()) {
   const listMics = argv.includes('--list-mics')
   const help = argv.includes('--help') || argv.includes('-h')
@@ -45,6 +73,7 @@ export function parseRecordArgs(argv, now = new Date()) {
       duration: '',
       outPath: '',
       remoteName: '',
+      explicitName: false,
       upload: true,
       deleteLocal: false,
     }
@@ -115,6 +144,7 @@ export function parseRecordArgs(argv, now = new Date()) {
     duration,
     outPath,
     remoteName,
+    explicitName: rawName !== '',
     upload,
     deleteLocal,
   }
@@ -145,7 +175,7 @@ export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }) {
     '-ar', '44100',
     '-ac', '1',
     '-movflags', '+faststart',
-    '-y',
+    '-n',
     outPath,
   )
   return args

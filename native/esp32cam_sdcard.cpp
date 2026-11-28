@@ -33,7 +33,8 @@ bool s_uploadActive = false;
 FILE* s_videoFile = nullptr;
 FILE* s_audioFile = nullptr;
 uint32_t s_audioDataBytes = 0;
-uint32_t s_sessionCounter = 0;
+uint32_t s_nextRecIndex = 1;
+uint32_t s_nextSnapIndex = 1;
 
 struct WavHeader {
   char riff[4] = {'R', 'I', 'F', 'F'};
@@ -51,6 +52,11 @@ struct WavHeader {
   uint32_t subchunk2Size = 0;
 };
 
+bool pathExists(const std::string& path) {
+  struct stat st = {};
+  return stat(path.c_str(), &st) == 0;
+}
+
 void ensureRecordingsDir() {
   struct stat st = {};
   if (stat(RECORDINGS_DIR, &st) != 0) {
@@ -58,9 +64,30 @@ void ensureRecordingsDir() {
   }
 }
 
-uint32_t nextSessionId() {
-  s_sessionCounter++;
-  return static_cast<uint32_t>(time(nullptr)) ^ (s_sessionCounter << 16);
+// Always picks a brand-new unused filename on MicroSD (reboot-safe, never overwrites).
+std::string nextUnusedStem(const char* prefix,
+                           const char* ext1,
+                           const char* ext2,
+                           uint32_t& counter) {
+  char stem[32];
+  for (uint32_t attempt = 0; attempt < 100000; ++attempt) {
+    const uint32_t idx = counter++;
+    std::snprintf(stem, sizeof(stem), "%s_%04lu", prefix, static_cast<unsigned long>(idx));
+    const std::string p1 = std::string(RECORDINGS_DIR) + "/" + stem + ext1;
+    if (pathExists(p1)) continue;
+    if (ext2 != nullptr) {
+      const std::string p2 = std::string(RECORDINGS_DIR) + "/" + stem + ext2;
+      if (pathExists(p2)) continue;
+    }
+    return stem;
+  }
+  return "";
+}
+
+std::string resolveUniqueSdUploadName(const std::string& requested) {
+  return resolveUniqueFilename(requested, [](const std::string& candidate) {
+    return pathExists(std::string(RECORDINGS_DIR) + "/" + candidate);
+  });
 }
 }  // namespace
 
@@ -152,10 +179,9 @@ bool saveSnapshotToSd(const uint8_t* jpegData, size_t jpegLen, std::string& outF
   if (!s_sdMounted && !remountSdCard()) return false;
   ensureRecordingsDir();
 
-  char nameBuf[64];
-  std::snprintf(nameBuf, sizeof(nameBuf), "snap_%08lx.jpg",
-                static_cast<unsigned long>(nextSessionId()));
-  outFileName = nameBuf;
+  const std::string stem = nextUnusedStem("snap", ".jpg", nullptr, s_nextSnapIndex);
+  if (stem.empty()) return false;
+  outFileName = stem + ".jpg";
 
   std::string fullPath = std::string(RECORDINGS_DIR) + "/" + outFileName;
   FILE* f = std::fopen(fullPath.c_str(), "wb");
@@ -182,17 +208,18 @@ bool startRecording() {
   }
 
   ensureRecordingsDir();
-  const uint32_t sid = nextSessionId();
+  const std::string stem = nextUnusedStem("rec", ".mjpeg", ".wav", s_nextRecIndex);
+  if (stem.empty()) {
+    xSemaphoreGive(s_recMutex);
+    ESP_LOGE(TAG, "Yeni kayit dosya adi olusturulamadi");
+    return false;
+  }
 
-  char videoPath[96];
-  char audioPath[96];
-  std::snprintf(videoPath, sizeof(videoPath), "%s/rec_%08lx.mjpeg", RECORDINGS_DIR,
-                static_cast<unsigned long>(sid));
-  std::snprintf(audioPath, sizeof(audioPath), "%s/rec_%08lx.wav", RECORDINGS_DIR,
-                static_cast<unsigned long>(sid));
+  const std::string videoPath = std::string(RECORDINGS_DIR) + "/" + stem + ".mjpeg";
+  const std::string audioPath = std::string(RECORDINGS_DIR) + "/" + stem + ".wav";
 
-  s_videoFile = std::fopen(videoPath, "wb");
-  s_audioFile = std::fopen(audioPath, "wb");
+  s_videoFile = std::fopen(videoPath.c_str(), "wb");
+  s_audioFile = std::fopen(audioPath.c_str(), "wb");
   if (!s_videoFile || !s_audioFile) {
     if (s_videoFile) std::fclose(s_videoFile);
     if (s_audioFile) std::fclose(s_audioFile);
@@ -215,7 +242,7 @@ bool startRecording() {
   s_audioDataBytes = 0;
   s_recording = true;
   xSemaphoreGive(s_recMutex);
-  ESP_LOGI(TAG, "SD kayit basladi: %s & %s", videoPath, audioPath);
+  ESP_LOGI(TAG, "SD kayit basladi: %s & %s", videoPath.c_str(), audioPath.c_str());
   return true;
 }
 
@@ -341,8 +368,16 @@ SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHan
   xSemaphoreGive(s_recMutex);
 
   ensureRecordingsDir();
-  outHandle.tempPath = std::string(RECORDINGS_DIR) + "/.tmp_" + filename;
-  outHandle.finalPath = std::string(RECORDINGS_DIR) + "/" + filename;
+  std::string uniqueName = resolveUniqueSdUploadName(filename);
+  if (uniqueName.empty()) {
+    xSemaphoreTake(s_recMutex, portMAX_DELAY);
+    s_uploadActive = false;
+    xSemaphoreGive(s_recMutex);
+    return SdUploadStatus::IoError;
+  }
+  outHandle.finalName = uniqueName;
+  outHandle.tempPath = std::string(RECORDINGS_DIR) + "/.tmp_" + uniqueName;
+  outHandle.finalPath = std::string(RECORDINGS_DIR) + "/" + uniqueName;
 
   outHandle.file = std::fopen(outHandle.tempPath.c_str(), "wb");
   if (!outHandle.file) {
@@ -368,6 +403,17 @@ SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHan
       xSemaphoreGive(s_recMutex);
 
       ensureRecordingsDir();
+      uniqueName = resolveUniqueSdUploadName(filename);
+      if (uniqueName.empty()) {
+        xSemaphoreTake(s_recMutex, portMAX_DELAY);
+        s_uploadActive = false;
+        xSemaphoreGive(s_recMutex);
+        outHandle = {};
+        return SdUploadStatus::IoError;
+      }
+      outHandle.finalName = uniqueName;
+      outHandle.tempPath = std::string(RECORDINGS_DIR) + "/.tmp_" + uniqueName;
+      outHandle.finalPath = std::string(RECORDINGS_DIR) + "/" + uniqueName;
       outHandle.file = std::fopen(outHandle.tempPath.c_str(), "wb");
       if (!outHandle.file) {
         ESP_LOGE(TAG, "Remount sonrasi gecici upload dosyasi acilamadi: %s",
@@ -388,16 +434,26 @@ SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHan
   return SdUploadStatus::Ok;
 }
 
-bool finishSdUpload(SdUploadHandle& handle, bool commit) {
+bool finishSdUpload(SdUploadHandle& handle, bool commit, std::string* outSavedName) {
   bool ok = false;
+  std::string savedName = handle.finalName;
   if (handle.file != nullptr) {
     const bool flushOk = commit ? (std::fflush(handle.file) == 0) : true;
     const bool closeOk = (std::fclose(handle.file) == 0);
     handle.file = nullptr;
 
     if (commit && flushOk && closeOk) {
-      std::remove(handle.finalPath.c_str());
-      if (std::rename(handle.tempPath.c_str(), handle.finalPath.c_str()) == 0) {
+      // Never overwrite an existing recording: if target appeared, pick next unique name.
+      if (pathExists(handle.finalPath)) {
+        const std::string nextName = resolveUniqueSdUploadName(handle.finalName);
+        if (!nextName.empty()) {
+          savedName = nextName;
+          handle.finalName = nextName;
+          handle.finalPath = std::string(RECORDINGS_DIR) + "/" + nextName;
+        }
+      }
+      if (!pathExists(handle.finalPath) &&
+          std::rename(handle.tempPath.c_str(), handle.finalPath.c_str()) == 0) {
         ok = true;
       } else {
         ESP_LOGE(TAG, "Upload dosyasi yeniden adlandirilamadi: %s -> %s",
@@ -415,6 +471,9 @@ bool finishSdUpload(SdUploadHandle& handle, bool commit) {
     xSemaphoreTake(s_recMutex, portMAX_DELAY);
     s_uploadActive = false;
     xSemaphoreGive(s_recMutex);
+  }
+  if (ok && outSavedName != nullptr) {
+    *outSavedName = savedName;
   }
   handle = {};
   return ok;

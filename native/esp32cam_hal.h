@@ -115,10 +115,11 @@ struct SdUploadHandle {
   std::FILE* file = nullptr;
   std::string tempPath;
   std::string finalPath;
+  std::string finalName;
 };
 
 SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHandle);
-bool finishSdUpload(SdUploadHandle& handle, bool commit);
+bool finishSdUpload(SdUploadHandle& handle, bool commit, std::string* outSavedName = nullptr);
 
 // WiFi & HTTP Server
 bool connectWifi(const std::string& ssid,

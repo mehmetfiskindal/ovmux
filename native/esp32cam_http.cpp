@@ -662,17 +662,18 @@ esp_err_t handleSdUpload(httpd_req_t* req) {
 
   releaseWifiPerfBoost();
 
-  const bool committed = finishSdUpload(handle, ok && remaining == 0);
+  std::string savedName;
+  const bool committed = finishSdUpload(handle, ok && remaining == 0, &savedName);
   if (!committed) {
     return sendUploadErrorAndClose(
         req, "500 Internal Server Error",
         "{\"ok\":false,\"error\":\"SD yazma veya aktarim tamamlanamadi\"}");
   }
 
-  ESP_LOGI(TAG, "SD yukleme tamamlandi: %s (%u bytes)", name.c_str(),
+  ESP_LOGI(TAG, "SD yukleme tamamlandi: %s (%u bytes)", savedName.c_str(),
            static_cast<unsigned>(totalWritten));
   char resp[192];
-  std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"name\":\"%s\",\"size\":%u}", name.c_str(),
+  std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"name\":\"%s\",\"size\":%u}", savedName.c_str(),
                 static_cast<unsigned>(totalWritten));
   return sendJsonStatus(req, "200 OK", resp);
 }

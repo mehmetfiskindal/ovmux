@@ -41,4 +41,36 @@ inline const char* mimeTypeForRecording(const std::string& name) {
   return "application/octet-stream";
 }
 
+inline std::string makeIndexedFilename(const std::string& baseName, unsigned int index) {
+  if (index == 0) {
+    return baseName;
+  }
+  const size_t dot = baseName.rfind('.');
+  const bool hasExt = (dot != std::string::npos && dot > 0);
+  std::string stem = hasExt ? baseName.substr(0, dot) : baseName;
+  const std::string ext = hasExt ? baseName.substr(dot) : "";
+  const std::string suffix = "_" + std::to_string(index);
+
+  constexpr size_t MAX_LEN = 64;
+  if (stem.size() + suffix.size() + ext.size() > MAX_LEN) {
+    const size_t reserved = suffix.size() + ext.size();
+    const size_t maxStem = reserved < MAX_LEN ? (MAX_LEN - reserved) : 1;
+    stem.resize(maxStem);
+  }
+  return stem + suffix + ext;
+}
+
+template <typename ExistsFn>
+inline std::string resolveUniqueFilename(const std::string& requestedName,
+                                         ExistsFn&& existsFn,
+                                         unsigned int maxAttempts = 9999) {
+  for (unsigned int i = 0; i <= maxAttempts; ++i) {
+    const std::string candidate = makeIndexedFilename(requestedName, i);
+    if (isValidUploadFilename(candidate) && !existsFn(candidate)) {
+      return candidate;
+    }
+  }
+  return "";
+}
+
 }  // namespace esp32cam
