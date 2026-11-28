@@ -91,18 +91,26 @@ Copy [`sdcard-template/config.json`](sdcard-template/config.json) to the root of
   "wifiSsid": "YOUR_WIFI_SSID",
   "wifiPassword": "YOUR_WIFI_PASSWORD",
   "apSsid": "OvMux-CAM",
-  "apPassword": "geastack123",
+  "apPassword": "CHANGE_ME_STRONG_PASS",
   "hostname": "OvMux",
   "frameSize": "VGA",
   "jpegQuality": 15,
   "audioSampleRate": 16000,
   "audioGain": 2,
   "autoRecord": false,
-  "httpPort": 80
+  "httpPort": 80,
+  "apiToken": "STRONG_RANDOM_API_TOKEN",
+  "maxUploadMb": 128
 }
 ```
 
 If WiFi connection fails or no credentials are provided, the board starts a fallback SoftAP named **`OvMux-CAM`** at `http://192.168.4.1/`.
+
+> **Security Recommendation:** When a strong key is set in `apiToken`, all API, live stream (`:81/stream`), audio (`/audio`), and SD card endpoints require `Authorization: Bearer <TOKEN>` or `X-API-Key` authentication; the web dashboard keeps the token only for the active tab (`sessionStorage`). For CLI tools, pass secrets via `OVMUX_TOKEN` (and `OVMUX_RTMP_KEY` for RTMP) environment variables instead of command-line arguments:
+> ```bash
+> export OVMUX_TOKEN="STRONG_RANDOM_API_TOKEN"
+> npm run record -- --ip 192.168.1.50
+> ```
 
 ## Combined MP4 Recording with Bluetooth Mic & Auto SD Upload
 
@@ -174,11 +182,12 @@ Once the ESP32-CAM connects to WiFi, find its IP address from `npm run monitor` 
 - **Frequent resets / Brownout:** USB-UART 5V rails can be weak during WiFi TX peaks. Use a shorter cable, better USB port, or external 5V power supply.
 - **MicroSD not detected:** Ensure the card is formatted as **FAT32** (exFAT is not supported).
 - **Bluetooth headset mic not capturing audio:** Switch the headset audio profile from `A2DP` (playback only) to **Hands-Free (`HFP`/`HSP`)** in your OS sound settings, then verify with `npm run record -- --list-mics`.
+- **`401 Unauthorized` / `413 Payload Too Large`:** If `apiToken` is configured on the device, export `OVMUX_TOKEN` for CLI commands or enter the token in the web dashboard. For `413`, raise `maxUploadMb` in `/config.json` (default `128`, max `1024`) or reduce recording size with `--crf` / `--bitrate`.
 
 ## Legal Notice & Disclaimer
 
 - **Privacy & Recording Consent:** Recording or streaming video and audio is subject to local privacy, data protection, and telecommunications laws (such as **GDPR**, **KVKK**, and wiretapping/consent statutes in your jurisdiction). You are solely responsible for informing individuals and obtaining any legally required consent before recording or broadcasting. Do **not** use this project for covert, unauthorized, or unlawful surveillance.
-- **Network Security:** The built-in HTTP server (`/`, `:81/stream`, `/audio`, `/api/*`, `/sd/*`) runs unencrypted without authentication and is intended **only for trusted local networks (LAN)**. Do not expose the device directly to the public internet without a VPN or an authenticated TLS reverse proxy.
+- **Network Security:** The built-in HTTP server (`/`, `:81/stream`, `/audio`, `/api/*`, `/sd/*`) runs over unencrypted HTTP (optional `apiToken` authentication is disabled when left empty) and is intended **only for trusted local networks (LAN)**. Configure a strong `apiToken` and `apPassword`, and do not expose the device directly to the public internet without a VPN or a TLS reverse proxy.
 - **Third-Party Platforms & Copyright:** When streaming via `npm run relay` to YouTube, Twitch, Kick, Facebook Live, or custom servers, you must comply with each platform's Terms of Service and applicable copyright laws. All third-party product and platform names belong to their respective owners.
 - **Hardware Safety & No Warranty:** Custom wiring (such as 5V power supply or the optional 3.5mm analog bias circuit) is performed at your own risk. Per **GPL-3.0**, this software is provided **"AS IS"**, without warranty of any kind; the author and contributors accept no liability for hardware damage, data loss, or misuse.
 

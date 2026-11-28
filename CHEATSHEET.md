@@ -1,23 +1,25 @@
 # OvMux — ESP32-CAM (ESP-32S) Hızlı Başvuru (Cheatsheet)
 
+![OvMux — ESP32-CAM Bağlantı ve Lehimleme Şeması](docs/esp32cam-cheatsheet.png)
+
 ## 1. USB-UART (4 Kablo) Programlama Bağlantısı
 
 | USB-UART Kablo | ESP32-CAM Pini | Not |
 | --- | --- | --- |
-| **Kırmızı (5V)** | `5V` | 3.3V değil, 5V pini kullanın |
+| **Kırmızı (5V)** | `5V` | 3.3V değil, `5V` pini kullanın |
 | **Siyah (GND)** | `GND` | `5V` pininin hemen altı |
 | **Yeşil (TXD)** | `U0R` | Bağlanmazsa Beyaz ile yer değiştirin |
 | **Beyaz (RXD)** | `U0T` | Bağlanmazsa Yeşil ile yer değiştirin |
-| **Jumper (Sadece yüklerken)** | `IO0` ↔ `GND` | Yüklemeden önce tak + RST; yükleme bitince çıkar + RST |
+| **Jumper (Sadece yüklerken)** | `IO0` ↔ `GND` | Yüklemeden önce tak + `RST`; yükleme bitince çıkar + `RST` |
 
 ---
 
-## 2. 3.5mm Kesik Kablo & 1.65V DC Bias Lehimleme
+## 2. 3.5mm Kesik Kablo & 1.65V DC Bias Lehimleme *(Opsiyonel)*
 
 | 3.5mm Kablo Teli | Bağlantı |
 | --- | --- |
 | **Çıplak bakır / Siyah (Sleeve)** | `GND` |
-| **Beyaz / Yeşil / Mavi (Tip - Ses)** | `10uF` kondansatör → `GPIO 33` (1.65V bias noktası) |
+| **Beyaz / Yeşil / Mavi (Tip - Ses)** | `10uF` kondansatör (`+` bacağı GPIO 33 tarafında) → `GPIO 33` (1.65V bias noktası) |
 | **Kırmızı (Ring - Sağ)** | Boşta (izole bantla kapatın) |
 
 ```text
@@ -27,6 +29,7 @@ Ses ──[10uF]───┘
                │
 GND ───[10kΩ]──┴──► GND
 ```
+> **Not:** Varsayılan derlemede dahili analog ADC ses pasiftir (`ESP32CAM_ENABLE_ANALOG_AUDIO` tanımlı değildir; `I2S0` kameraya ayrılır). Lehimsiz kullanım için `npm run record` ve `npm run relay` araçlarında `--mic pc` (Bluetooth / PC mikrofonu) önerilir.
 > **Emaye tel ipucu:** İnce kulaklık teli lehim tutmuyorsa ucunu 1 saniye çakmakla yakıp temizleyin.
 
 ---
@@ -35,16 +38,16 @@ GND ───[10kΩ]──┴──► GND
 
 | Görev | Pinler |
 | --- | --- |
-| **MicroSD (1-bit SDMMC)** | `CLK=14`, `CMD=15`, `D0=2` |
+| **MicroSD (1-bit SDMMC, 10 MHz)** | `CLK=14`, `CMD=15`, `D0=2` *(GPIO 4, 12, 13 boşta kalır)* |
 | **Flaş LED** | `GPIO 4` |
-| **3.5mm Ses (ADC1_CH5)** | `GPIO 33` (WiFi ile çakışmaz) |
+| **3.5mm Ses (ADC1_CH5)** | `GPIO 33` *(WiFi ile çakışmaz)* |
 | **UART0 (Programlama/Log)** | `U0T=1`, `U0R=3` |
 | **Boot / Flash Modu** | `GPIO 0` → `GND` |
 | **OV2640 Kamera** | `PWDN=32`, `XCLK=0`, `SIOD=26`, `SIOC=27`, `Y2..Y9=5,18,19,21,36,39,34,35`, `VSYNC=25`, `HREF=23`, `PCLK=22` |
 
 ---
 
-## 4. Terminal Komutları (`~/OvMux`)
+## 4. Terminal Komutları (`~/ovmux`)
 
 ```bash
 # TypeScript tip kontrolü
@@ -53,79 +56,106 @@ npm run check
 # GeaStack (geatsc) -> C++ derlemesi
 npm run compile:cpp
 
+# Node.js birim testleri
+npm test
+
 # Tam ESP32-CAM firmware derlemesi (.bin)
-npm run build:firmware
+# (isteğe bağlı varsayılan WiFi ve API token gömülebilir)
+npm run build:firmware -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ" --token "API_TOKEN"
 
 # Karta yükleme (IO0-GND köprüsü takılı + RST)
 npm run flash
+# Özel port / baud için:
+npm run flash -- --port /dev/ttyUSB0 --baud 115200
 
 # Seri port logları ve IP adresi (IO0-GND çıkarılmış + RST)
 npm run monitor
 
 # Tek komutla derle + yükle + izle
-npm run run
+npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
 ```
+> **Ortam değişkenleri:** `WIFI_SSID`, `WIFI_PASS`, `OVMUX_TOKEN`, `ESPPORT`, `ESPBAUD` desteklenir. `build-esp32cam.mjs` önceki derlemedeki `CMakeCache.txt` değerlerini korur ve konsol çıktısında şifre/token bilgisini maskeler.
 
 ---
 
 ## 5. Bluetooth Mikrofonla Birleşik MP4 Kaydı (SD Karta Otomatik Yazma)
 
 ```bash
-# Bluetooth kulaklik mikrofonu + ESP32-CAM -> tek MP4 (Ctrl+C ile durdurur ve SD karta yukler)
+# 1. Bağlı PC / Bluetooth mikrofonlarını listele (varsayılan '*' ile gösterilir)
+npm run record -- --list-mics
+
+# (API token aktifse ortam değişkeni önerilir)
+export OVMUX_TOKEN="GUCLU_RASTGELE_API_ANAHTARI"
+
+# 2. Bluetooth kulaklık mikrofonu + ESP32-CAM -> tek MP4 (Ctrl+C kapatır ve SD karta yükler)
 npm run record -- --ip 192.168.1.50
 
-# 60 saniye kaydet ve otomatik SD karta yaz
+# Belirli süre (saniye) kaydet ve otomatik SD karta yaz
 npm run record -- --ip 192.168.1.50 --duration 60
 
-# Belirli BT mikrofonu sec + SD yukleme bitince PC kopyasini sil
+# Belirli BT mikrofonu seç + doğrulanmış SD yükleme sonrası PC kopyasını sil
 npm run record -- --ip 192.168.1.50 --mic-device bluez_input.XX:XX:XX:XX:XX:XX --delete-local
 
-# Sadece PC'ye kaydet (SD karta yukleme)
+# Sadece PC'ye (recordings/) kaydet (SD karta yükleme)
 npm run record -- --ip 192.168.1.50 --no-upload
 ```
+> **Opsiyonel bayraklar:** `--mic pc|esp32|none` (varsayılan `pc`), `--fps 15`, `--crf 23`, `--bitrate 1200k`, `--out <dosya.mp4>`, `--name <dosya.mp4>`, `--port 80`, `--stream-port 81`, `--token <TOKEN>`.
+> **Notlar:** Her kayıt benzersiz dosya adıyla oluşturulur (eski kayıtların üzerine yazılmaz). Yükleme başarısız olursa `--delete-local` verilmiş olsa bile `recordings/` altındaki yerel kopya korunur. Bluetooth kulaklık profilinin **Hands-Free (`HFP`/`HSP`)** olduğundan emin olun.
 
 ---
 
 ## 6. Popüler Platformlara Canlı Yayın (RTMP Köprüsü)
 
 ```bash
-# Bluetooth kulaklik (orn. Nokia TWS-521 bilgisayara bagli — lehim gerektirmez!)
-npm run relay -- --ip 192.168.1.50 --mic pc --platform youtube --key XXXX-XXXX-XXXX-XXXX
+# Gizli anahtarları argüman yerine ortam değişkeniyle vermek önerilir:
+export OVMUX_TOKEN="GUCLU_RASTGELE_API_ANAHTARI"
+export OVMUX_RTMP_KEY="YAYIN_ANAHTARINIZ"
 
-# Bilgisayardaki mikrofonlari listeleme (Nokia TWS-521 adini gormek icin)
+# Bilgisayardaki / Bluetooth mikrofonları listeleme
 npm run relay -- --list-mics
 
-# ESP32-CAM 3.5mm analog jack ile YouTube Live
+# YouTube Live (Bluetooth/PC mikrofonu — lehim gerektirmez)
+npm run relay -- --ip 192.168.1.50 --mic pc --platform youtube
+
+# YouTube Live (ESP32-CAM 3.5mm analog ses girişi ile)
 npm run relay -- --ip 192.168.1.50 --mic esp32 --platform youtube --key XXXX-XXXX-XXXX-XXXX
 
-# Twitch / Kick
+# Twitch / Kick / Facebook Live
 npm run relay -- --ip 192.168.1.50 --mic pc --platform twitch --key live_xxxxxxxx
 npm run relay -- --ip 192.168.1.50 --mic pc --platform kick --key sk_xxxxxxxx
+npm run relay -- --ip 192.168.1.50 --mic pc --platform facebook --key FB-xxxxxxxx
+
+# Özel RTMP sunucusu (veya OVMUX_RTMP_URL ortam değişkeni)
+npm run relay -- --ip 192.168.1.50 --mic none --rtmp rtmp://sunucu/live/anahtar
 ```
-*(Gereksinim: `sudo apt install ffmpeg`)*
+> *(Gereksinim: `sudo apt install ffmpeg` · Opsiyonel bayraklar: `--mic esp32|pc|none`, `--mic-device`, `--fps 15`, `--bitrate 1200k`, `--port 80`, `--stream-port 81`, `--token`)*
 
 ---
 
-## 7. MicroSD `/config.json` Şablonu
+## 7. MicroSD `/config.json` Şablonu ve Güvenlik
 
-FAT32 formatlı kartın ana dizinine kaydedin:
+[`sdcard-template/config.json`](sdcard-template/config.json) şablonunu **FAT32** formatlı kartın ana dizinine `/config.json` olarak kaydedin:
 
 ```json
 {
   "wifiSsid": "WIFI_AG_ADINIZ",
   "wifiPassword": "WIFI_SIFRENIZ",
   "apSsid": "OvMux-CAM",
-  "apPassword": "geastack123",
+  "apPassword": "DEGISTIRIN_GUCLU_SIFRE",
   "hostname": "OvMux",
   "frameSize": "VGA",
-  "jpegQuality": 12,
+  "jpegQuality": 15,
   "audioSampleRate": 16000,
   "audioGain": 2,
   "autoRecord": false,
-  "httpPort": 80
+  "httpPort": 80,
+  "apiToken": "GUCLU_RASTGELE_API_ANAHTARI",
+  "maxUploadMb": 128
 }
 ```
-> WiFi bağlanamazsa cihaz otomatik olarak **`OvMux-CAM`** (`192.168.4.1`) erişim noktası açar.
+> - **SoftAP Yedek Modu:** WiFi bağlanamazsa cihaz otomatik olarak **`OvMux-CAM`** (`http://192.168.4.1/`) erişim noktası açar. `apPassword` en az 8 karakter olmalı ve varsayılan şifre değiştirilmelidir.
+> - **API Token Koruması (`apiToken`):** Doluysa `/` dışındaki tüm uç noktalar (`:81/stream`, `/audio`, `/capture`, `/api/*`, `/sd/*`) `Authorization: Bearer <TOKEN>`, `X-API-Key: <TOKEN>` veya `?token=<TOKEN>` doğrulaması ister. Web paneli anahtarı yalnızca aktif sekmede (`sessionStorage`) saklar; boş (`""`) bırakılırsa kimlik doğrulaması devre dışıdır.
+> - **Sınırlar:** `frameSize` (`QVGA` | `VGA` | `SVGA`), `jpegQuality` (`6`–`40`, düşük = yüksek kalite), `audioSampleRate` (`8000`–`22050`), `audioGain` (`1`–`8`), `maxUploadMb` (`1`–`1024`, varsayılan `128`).
 
 ---
 
@@ -133,28 +163,33 @@ FAT32 formatlı kartın ana dizinine kaydedin:
 
 | Adres | Metod | İşlev |
 | --- | --- | --- |
-| `/` | `GET` | Canlı izleme, FPS/çözünürlük/kalite kontrolü, SD kayıt ve dosya indirme paneli |
-| `:81/stream` | `GET` | Adanmış Core-1 canlı MJPEG video akışı (`:80/stream` otomatik yönlendirir) |
-| `/audio` | `GET` | Canlı WAV/PCM ses akışı (16 kHz, 16-bit mono) |
-| `/capture` | `GET` | Anlık JPEG fotoğraf (`?save=1` ile SD'ye kaydeder) |
-| `/api/status` | `GET` | JSON cihaz durumu (IP, FPS, SD, kayıt, RAM/PSRAM) |
-| `/api/camera` | `POST` | Canlı kamera ayarı (`?framesize=VGA&quality=15`) |
-| `/api/record/start` | `POST` | SD karta `.mjpeg` + `.wav` kaydı başlat |
+| `/` | `GET` | Web kontrol paneli (canlı izleme, kamera ayarları, API token girişi, SD kayıt/dosya paneli) |
+| `:81/stream` | `GET` | Adanmış Core-1 canlı MJPEG video akışı (`:80/stream` 302 ile yönlendirir) |
+| `/audio` | `GET` | Canlı WAV/PCM ses akışı (16 kHz, 16-bit mono; analog ses aktifse) |
+| `/capture` | `GET` | Anlık JPEG fotoğraf (`?save=1` ile SD karta benzersiz `snap_XXXX.jpg` kaydeder) |
+| `/api/status` | `GET` | JSON cihaz durumu (IP, FPS, SD, kayıt, izleyici, flaş, RAM/PSRAM) |
+| `/api/camera` | `POST` | Canlı kamera ayarı (`?framesize=QVGA\|VGA\|SVGA&quality=6..40`) |
+| `/api/record/start` | `POST` | SD karta benzersiz `.mjpeg` + `.wav` kaydı başlat |
 | `/api/record/stop` | `POST` | SD kaydı durdur ve WAV başlığını kapat |
-| `/api/flash?on=1` | `POST` | Flaş LED aç (`on=0` kapat) |
+| `/api/flash` | `POST` | Flaş LED kontrolü (`?on=1` aç, `?on=0` kapat, parametresiz tersine çevir) |
 | `/api/files` | `GET` | SD karttaki kayıtların JSON listesi (`?remount=1` ile kartı yeniden bağlar) |
-| `/api/sd/upload?name=<dosya>` | `POST` | Birleşik `.mp4` dosyasını akış halinde SD karta (`/sdcard/recordings/`) yükle |
+| `/api/sd/upload?name=<dosya>` | `POST` | Birleşik `.mp4` vb. dosyayı akış halinde `/sdcard/recordings/` altına yükle (`maxUploadMb` sınırı; benzersiz ad) |
 | `/sd/<dosya>` | `GET` | Kayıtlı fotoğraf/video/ses dosyasını indir / oynat |
+
+> `apiToken` tanımlıysa `/` dışındaki tüm uç noktalar doğrulama ister (hatalı/eksik token → `401 Unauthorized`). Yanıtlar `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` ve `Referrer-Policy: no-referrer` başlıklarıyla gönderilir.
 
 ---
 
 ## 9. Hızlı Sorun Giderme
 
-- **`Failed to connect` (Flash):** `IO0`–`GND` bağlı mı? RST'ye bastınız mı? Yeşil/Beyaz kabloları yer değiştirip deneyin.
-- **Kart sürekli reset atıyor (Brownout):** USB-UART 5V çıkışı zayıf olabilir; kaliteli USB portu veya harici 5V besleme kullanın.
-- **SD kart görünmüyor:** Kart **FAT32** formatlı olmalı (exFAT desteklenmez).
-- **Ses gelmiyor / çok kısık:** `config.json` içindeki `"audioGain"` değerini `4`–`6` yapın ve `1.65V` bias noktasını multimetreyle ölçün.
+- **`Failed to connect` (Flash):** `IO0`–`GND` bağlı mı? `RST`'ye bastınız mı? Yeşil/Beyaz kabloları yer değiştirip deneyin.
+- **Kart sürekli reset atıyor (Brownout):** USB-UART 5V çıkışı zayıf olabilir; kısa/kaliteli USB kablosu, güçlü USB portu veya harici 5V besleme kullanın.
+- **SD kart görünmüyor:** Kart **FAT32** formatlı olmalı (exFAT desteklenmez). Web panelinden **Yenile** (`/api/files?remount=1`) ile yeniden bağlamayı deneyin.
+- **Bluetooth kulaklık mikrofonundan ses gelmiyor:** Sistem ses ayarlarında kulaklık profilini `A2DP` (sadece dinleme) yerine **Hands-Free (`HFP`/`HSP`)** yapın ve `npm run record -- --list-mics` ile doğrulayın.
+- **`401 Unauthorized` (API / Kayıt / Yayın):** Cihazda `apiToken` aktif. Komut satırında `export OVMUX_TOKEN="..."` ayarlayın veya web panelindeki API Token alanına anahtarınızı girin.
+- **`413 Payload Too Large` / `409 Conflict` (SD Yükleme):** `413` için `config.json` içindeki `maxUploadMb` sınırını (varsayılan `128`) artırın veya `--crf` / `--bitrate` ile boyutu küçültün; `409` için önce aktif SD kaydını durdurun.
+- **3.5mm analog ses gelmiyor / çok kısık:** Derlemede `ESP32CAM_ENABLE_ANALOG_AUDIO` aktif olmalı; `config.json` içindeki `"audioGain"` değerini `4`–`6` yapın ve `1.65V` bias noktasını multimetreyle ölçün.
 
 ---
 
-> **Yasal Uyarı:** Görüntü ve ses kaydı/yayını KVKK, TCK ve yerel gizlilik yasalarına tabidir; izinsiz veya gizli kayıt için kullanmayın. Cihaz yalnızca güvenilir yerel ağ (LAN) için tasarlanmıştır. Ayrıntılar için [README.tr.md — Yasal Bilgilendirme](README.tr.md#yasal-bilgilendirme-ve-sorumluluk-reddi) bölümüne bakın.
+> **Yasal Uyarı:** Görüntü ve ses kaydı/yayını KVKK, TCK ve yerel gizlilik yasalarına tabidir; izinsiz veya gizli kayıt için kullanmayın. Cihaz yalnızca güvenilir yerel ağ (LAN) için tasarlanmıştır (`apiToken` kullanın; internete doğrudan açmayın). Ayrıntılar için [README.tr.md — Yasal Bilgilendirme](README.tr.md#yasal-bilgilendirme-ve-sorumluluk-reddi) bölümüne bakın.
