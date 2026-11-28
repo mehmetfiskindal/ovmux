@@ -26,5 +26,55 @@ function heartbeat(): void {
   console.log('[OvMux] heartbeat #' + heartbeatTick + ' ap=' + activeConfig.apSsid)
 }
 
-initHeadlessApp()
-setInterval(heartbeat, HEARTBEAT_INTERVAL_MS)
+function startHeadlessApp(): void {
+  initHeadlessApp()
+  setInterval(heartbeat, HEARTBEAT_INTERVAL_MS)
+}
+
+function updateCamera(frameSize: string, jpegQuality: number): boolean {
+  let size = frameSize
+  if (size !== '' && size !== 'QVGA' && size !== 'SVGA') {
+    size = 'VGA'
+  }
+  const quality = jpegQuality >= 6 && jpegQuality <= 40 ? jpegQuality : -1
+  return applyCameraSettings(size, quality)
+}
+
+function updateRecording(start: boolean): string {
+  if (start) {
+    return openRecording() ? '{"recording":true}' : '{"recording":false}'
+  }
+  closeRecording()
+  return '{"recording":false}'
+}
+
+function formatStatus(
+  sdMounted: boolean,
+  cameraReady: boolean,
+  audioReady: boolean,
+  wifiConnected: boolean,
+  recording: boolean,
+  flashOn: boolean,
+  ip: string,
+  freeHeap: number,
+  freePsram: number,
+  streamClients: number,
+  fps: number,
+): string {
+  const status: Esp32CamStatus = {
+    sdMounted,
+    cameraReady,
+    audioReady,
+    wifiConnected,
+    recording,
+    flashOn,
+    ip,
+    freeHeap,
+    freePsram,
+    streamClients,
+    fps: Number(fps.toFixed(1)),
+  }
+  return JSON.stringify(status)
+}
+
+registerOvMuxControls(startHeadlessApp, updateCamera, updateRecording, formatStatus)

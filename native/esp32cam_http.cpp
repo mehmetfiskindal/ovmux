@@ -303,21 +303,20 @@ esp_err_t handleStatus(httpd_req_t* req) {
   return httpd_resp_send(req, json.c_str(), json.size());
 }
 
-esp_err_t handleRecordStart(httpd_req_t* req) {
+esp_err_t handleRecording(httpd_req_t* req, bool start) {
   if (!requireAuth(req)) return ESP_OK;
   setSecurityHeaders(req);
-  const bool ok = startRecording();
+  const std::string json = updateRecording(start);
   httpd_resp_set_type(req, "application/json");
-  return httpd_resp_send(req, ok ? "{\"recording\":true}" : "{\"recording\":false}",
-                         HTTPD_RESP_USE_STRLEN);
+  return httpd_resp_send(req, json.c_str(), json.size());
+}
+
+esp_err_t handleRecordStart(httpd_req_t* req) {
+  return handleRecording(req, true);
 }
 
 esp_err_t handleRecordStop(httpd_req_t* req) {
-  if (!requireAuth(req)) return ESP_OK;
-  setSecurityHeaders(req);
-  stopRecording();
-  httpd_resp_set_type(req, "application/json");
-  return httpd_resp_send(req, "{\"recording\":false}", HTTPD_RESP_USE_STRLEN);
+  return handleRecording(req, false);
 }
 
 esp_err_t handleFlash(httpd_req_t* req) {
@@ -350,7 +349,7 @@ esp_err_t handleCamera(httpd_req_t* req) {
       quality = std::atoi(val);
     }
   }
-  const bool ok = setCameraSettings(frameSize, quality);
+  const bool ok = updateCamera(frameSize, quality);
   httpd_resp_set_type(req, "application/json");
   return httpd_resp_send(req, ok ? "{\"ok\":true}" : "{\"ok\":false}", HTTPD_RESP_USE_STRLEN);
 }
@@ -619,6 +618,7 @@ int getActiveStreamClients() { return s_streamClients.load(); }
 float getStreamFps() { return static_cast<float>(s_streamFpsX10.load()) / 10.0f; }
 
 bool startHttpServer(int port, const std::string& apiToken, int maxUploadMb) {
+  initControls();
   s_streamPort = port + 1;
   s_apiToken = apiToken;
   s_maxUploadBytes = clampUploadLimitBytes(maxUploadMb);

@@ -1,15 +1,23 @@
-#include "esp32cam_hal.h"
+#include "esp32cam_controls_binding.h"
 
-#include <cstdio>
+#include <mutex>
+#include <utility>
 
 #include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
+// Entry generated from src/index.ts by geatsc.
+void ovmux_register_controls();
+
 namespace esp32cam {
 
 namespace {
 constexpr const char* TAG = "esp32cam_bridge";
+std::function<void()> s_startApp;
+CameraControl s_cameraControl;
+RecordingControl s_recordingControl;
+StatusControl s_statusControl;
 }
 
 RuntimeConfig loadConfigFromSd() {
@@ -73,20 +81,39 @@ DeviceStatus getStatus() {
   return st;
 }
 
+void registerOvMuxControls(std::function<void()> startApp, CameraControl camera,
+                           RecordingControl recording, StatusControl status) {
+  s_startApp = std::move(startApp);
+  s_cameraControl = std::move(camera);
+  s_recordingControl = std::move(recording);
+  s_statusControl = std::move(status);
+}
+
+void initControls() {
+  // The HTTP server and the app entry point can initialize controls in either order.
+  static std::once_flag initialized;
+  std::call_once(initialized, ovmux_register_controls);
+}
+
+bool updateCamera(const std::string& frameSize, int jpegQuality) {
+  return s_cameraControl(frameSize, jpegQuality);
+}
+
+std::string updateRecording(bool start) {
+  return s_recordingControl(start);
+}
+
 std::string getStatusJson() {
   const DeviceStatus st = getStatus();
-  char buf[416];
-  std::snprintf(
-      buf, sizeof(buf),
-      "{\"sdMounted\":%s,\"cameraReady\":%s,\"audioReady\":%s,\"wifiConnected\":%s,"
-      "\"recording\":%s,\"flashOn\":%s,\"ip\":\"%s\",\"freeHeap\":%lu,\"freePsram\":%lu,"
-      "\"streamClients\":%d,\"fps\":%.1f}",
-      st.sdMounted ? "true" : "false", st.cameraReady ? "true" : "false",
-      st.audioReady ? "true" : "false", st.wifiConnected ? "true" : "false",
-      st.recording ? "true" : "false", st.flashOn ? "true" : "false", st.ip.c_str(),
-      static_cast<unsigned long>(st.freeHeap), static_cast<unsigned long>(st.freePsram),
-      st.streamClients, static_cast<double>(st.streamFps));
-  return buf;
+  return s_statusControl(st.sdMounted, st.cameraReady, st.audioReady, st.wifiConnected,
+                         st.recording, st.flashOn, st.ip, st.freeHeap, st.freePsram,
+                         st.streamClients, st.streamFps);
 }
 
 }  // namespace esp32cam
+
+// Preserve the native firmware's app entry point.
+void gea_app_main() {
+  esp32cam::initControls();
+  esp32cam::s_startApp();
+}

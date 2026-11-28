@@ -32,7 +32,7 @@
   "scripts": {
     "check": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "build:web": "node scripts/build-web-ui.ts",
-    "compile:cpp": "geatsc compile src/index.ts --out-dir esp32cam-target/main/generated --project tsconfig.json --target cpp --entry-symbol gea_app_main",
+    "compile:cpp": "geatsc compile src/index.ts --out-dir esp32cam-target/main/generated --project tsconfig.json --target cpp --entry-symbol ovmux_register_controls --plugin ./scripts/ovmux-compiler-plugin.mjs",
     "build:firmware": "node scripts/build-esp32cam.ts build",
     "flash": "node scripts/build-esp32cam.ts flash",
     "monitor": "node scripts/build-esp32cam.ts monitor",

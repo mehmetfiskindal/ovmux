@@ -141,6 +141,9 @@ float getStreamFps();
 // Status & Config
 RuntimeConfig loadConfigFromSd();
 DeviceStatus getStatus();
+void initControls();
+bool updateCamera(const std::string& frameSize, int jpegQuality);
+std::string updateRecording(bool start);
 std::string getStatusJson();
 
 }  // namespace esp32cam
