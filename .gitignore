@@ -1,9 +1,20 @@
 # Dependencies
 node_modules/
 
-# Build outputs
+# Build & TypeScript outputs
 build/
+dist/
+coverage/
+*.tsbuildinfo
 esp32cam-target/build/
+
+# Compiled binaries / C++ local test outputs
+*.o
+*.a
+*.out
+*.bin
+*.elf
+*.map
 
 # ESP-IDF generated & managed files
 esp32cam-target/managed_components/
@@ -13,14 +24,31 @@ esp32cam-target/sdkconfig.old
 # GeaStack compiler generated C++ files
 esp32cam-target/main/generated/
 
-# Local MP4 recordings
+# Local media / recordings
 recordings/
+*.mp4
+*.mjpeg
+*.avi
+*.mkv
+*.wav
+*.pcm
 
-# Editor / OS files
+# Secrets & local configs
+.env
+.env.*
+!.env.example
+/config.json
+*.local.json
+
+# Editor / OS / Logs
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
 *.log
-.env
-.env.*
-docs/superpowers
+
+# Local tooling / docs
+docs/superpowers/
