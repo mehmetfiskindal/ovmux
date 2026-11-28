@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * AirMux — ESP32-CAM (MJPEG) + Ses (ESP32 3.5mm veya Bilgisayar/Bluetooth Kulaklik Mikrofonu)
+ * OvMux — ESP32-CAM (MJPEG) + Ses (ESP32 3.5mm veya Bilgisayar/Bluetooth Kulaklik Mikrofonu)
  * -> Populer Platformlar (YouTube / Twitch / Kick / Facebook / Custom RTMP) Koprusu
  *
  * Kullanim (Bluetooth kulaklik - orn. Nokia TWS-521 bilgisayara bagliyken):

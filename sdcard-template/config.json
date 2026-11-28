@@ -1,9 +1,9 @@
 {
   "wifiSsid": "WIFI_AG_ADINIZ",
   "wifiPassword": "WIFI_SIFRENIZ",
-  "apSsid": "AIRMUX-CAM",
+  "apSsid": "OvMux-CAM",
   "apPassword": "geastack123",
-  "hostname": "airmux",
+  "hostname": "OvMux",
   "frameSize": "VGA",
   "jpegQuality": 15,
   "audioSampleRate": 16000,

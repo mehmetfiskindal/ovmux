@@ -1,4 +1,4 @@
-# AirMux — ESP32-CAM (ESP-32S) Hızlı Başvuru (Cheatsheet)
+# OvMux — ESP32-CAM (ESP-32S) Hızlı Başvuru (Cheatsheet)
 
 ## 1. USB-UART (4 Kablo) Programlama Bağlantısı
 
@@ -44,7 +44,7 @@ GND ───[10kΩ]──┴──► GND
 
 ---
 
-## 4. Terminal Komutları (`~/airmux`)
+## 4. Terminal Komutları (`~/OvMux`)
 
 ```bash
 # TypeScript tip kontrolü
@@ -114,9 +114,9 @@ FAT32 formatlı kartın ana dizinine kaydedin:
 {
   "wifiSsid": "WIFI_AG_ADINIZ",
   "wifiPassword": "WIFI_SIFRENIZ",
-  "apSsid": "AIRMUX-CAM",
+  "apSsid": "OvMux-CAM",
   "apPassword": "geastack123",
-  "hostname": "airmux",
+  "hostname": "OvMux",
   "frameSize": "VGA",
   "jpegQuality": 12,
   "audioSampleRate": 16000,
@@ -125,7 +125,7 @@ FAT32 formatlı kartın ana dizinine kaydedin:
   "httpPort": 80
 }
 ```
-> WiFi bağlanamazsa cihaz otomatik olarak **`AIRMUX-CAM`** (`192.168.4.1`) erişim noktası açar.
+> WiFi bağlanamazsa cihaz otomatik olarak **`OvMux-CAM`** (`192.168.4.1`) erişim noktası açar.
 
 ---
 

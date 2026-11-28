@@ -15,9 +15,9 @@ export interface DeviceConfig {
 export const DEFAULT_CONFIG: DeviceConfig = {
   wifiSsid: '',
   wifiPassword: '',
-  apSsid: 'AIRMUX-CAM',
+  apSsid: 'OvMux-CAM',
   apPassword: 'geastack123',
-  hostname: 'airmux',
+  hostname: 'OvMux',
   frameSize: 'VGA',
   jpegQuality: 15,
   audioSampleRate: 16000,
@@ -74,7 +74,7 @@ export function parseDeviceConfig(rawJson: string): DeviceConfig {
       httpPort,
     }
   } catch {
-    console.error('[airmux] config.json gecersiz, varsayilan ayarlar kullaniliyor')
+    console.error('[OvMux] config.json gecersiz, varsayilan ayarlar kullaniliyor')
     return { ...DEFAULT_CONFIG }
   }
 }

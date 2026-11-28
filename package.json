@@ -1,20 +1,20 @@
 {
-  "name": "airmux",
+  "name": "OvMux",
   "version": "0.1.0",
   "license": "GPL-3.0-only",
   "author": "Mehmet Fiskindal",
   "type": "module",
-  "description": "AirMux — GeaStack Embedded headless ESP32-CAM (ESP-32S) WiFi video & audio streamer with Bluetooth-mic MP4 muxing, MicroSD recording, and RTMP relay",
+  "description": "OvMux — GeaStack Embedded headless ESP32-CAM (ESP-32S) WiFi video & audio streamer with Bluetooth-mic MP4 muxing, MicroSD recording, and RTMP relay",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mehmetfiskindal/airmux.git"
+    "url": "https://github.com/mehmetfiskindal/OvMux.git"
   },
-  "homepage": "https://github.com/mehmetfiskindal/airmux#readme",
+  "homepage": "https://github.com/mehmetfiskindal/OvMux#readme",
   "bugs": {
-    "url": "https://github.com/mehmetfiskindal/airmux/issues"
+    "url": "https://github.com/mehmetfiskindal/OvMux/issues"
   },
   "keywords": [
-    "airmux",
+    "OvMux",
     "esp32",
     "esp32-cam",
     "ov2640",
@@ -46,9 +46,9 @@
     "typescript": "^5.9.3"
   },
   "gea": {
-    "id": "airmux",
-    "name": "AirMux",
-    "description": "AirMux — Headless ESP32-CAM (ESP-32S) WiFi MJPEG + audio streamer, MP4 muxer & SD recorder",
+    "id": "OvMux",
+    "name": "OvMux",
+    "description": "OvMux — Headless ESP32-CAM (ESP-32S) WiFi MJPEG + audio streamer, MP4 muxer & SD recorder",
     "entry": "src/index.ts",
     "nativeSources": [
       "native/esp32cam_camera.cpp",

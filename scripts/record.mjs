@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * AirMux — ESP32-CAM (MJPEG) + Bluetooth/PC Mikrofonu -> Birlesik MP4 (H.264 + AAC) Kaydi
+ * OvMux — ESP32-CAM (MJPEG) + Bluetooth/PC Mikrofonu -> Birlesik MP4 (H.264 + AAC) Kaydi
  * ve otomatik olarak WiFi uzerinden ESP32-CAM MicroSD kartina yukleme araci.
  *
  * Kullanim:

@@ -67,7 +67,7 @@ constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>AirMux — ESP32-CAM Yayin</title>
+<title>OvMux — ESP32-CAM Yayin</title>
 <style>
   :root{
     color-scheme:dark;
@@ -187,7 +187,7 @@ constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
 <body>
 <div class="wrap">
   <header class="topbar">
-    <h1><span class="brand-dot" aria-hidden="true"></span>AirMux — ESP32-CAM Yayin</h1>
+    <h1><span class="brand-dot" aria-hidden="true"></span>OvMux — ESP32-CAM Yayin</h1>
     <span id="liveBadge" class="badge"><span aria-hidden="true">&#9679;</span><span id="liveBadgeTxt">HAZIR</span></span>
   </header>
 

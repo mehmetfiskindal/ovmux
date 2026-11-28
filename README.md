@@ -1,4 +1,4 @@
-# AirMux
+# OvMux
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Platform: ESP32-CAM](https://img.shields.io/badge/Platform-ESP32--CAM%20(AI--Thinker)-orange.svg)](#hardware--pinout)
@@ -6,7 +6,7 @@
 
 [English](README.md) | [Türkçe](README.tr.md) | [Quick Cheatsheet (TR)](CHEATSHEET.md)
 
-**AirMux** is a headless **AI-Thinker ESP32-CAM (ESP-32S)** WiFi video and audio streaming firmware built with **GeaStack Embedded** (`geatsc`) and **ESP-IDF**. Supports high-FPS MJPEG live streaming, optional 3.5mm analog audio capture, MicroSD recording, combined Bluetooth-mic `.mp4` recording with automatic WiFi upload to MicroSD (`npm run record`), a built-in web control panel, and a Node.js + FFmpeg RTMP relay bridge for **YouTube Live, Twitch, Kick, and Facebook Live**.
+**OvMux** is a headless **AI-Thinker ESP32-CAM (ESP-32S)** WiFi video and audio streaming firmware built with **GeaStack Embedded** (`geatsc`) and **ESP-IDF**. Supports high-FPS MJPEG live streaming, optional 3.5mm analog audio capture, MicroSD recording, combined Bluetooth-mic `.mp4` recording with automatic WiFi upload to MicroSD (`npm run record`), a built-in web control panel, and a Node.js + FFmpeg RTMP relay bridge for **YouTube Live, Twitch, Kick, and Facebook Live**.
 
 ![ESP32-CAM Wiring & Reference Cheatsheet](docs/esp32cam-cheatsheet.png)
 
@@ -15,7 +15,7 @@
 - **OV2640 Camera (High-FPS MJPEG)**: AI-Thinker ESP32-CAM pinout with PSRAM-backed double buffering, dedicated Core-1 streaming server (`:81/stream`), and instant JPEG snapshots (`/capture`).
 - **Built-in Web Dashboard (`/`)**: Live preview, real-time resolution/JPEG quality controls, flash LED toggle, MicroSD recording start/stop, and recorded file browser/downloader.
 - **MicroSD Card (1-bit SDMMC)**:
-  - Reads WiFi credentials and runtime settings from `/sdcard/config.json` on boot (falls back to `AIRMUX-CAM` SoftAP at `192.168.4.1`).
+  - Reads WiFi credentials and runtime settings from `/sdcard/config.json` on boot (falls back to `OvMux-CAM` SoftAP at `192.168.4.1`).
   - Stores `.mjpeg` video, `.wav` audio, `.jpg` snapshots, and uploaded `.mp4` recordings under `/sdcard/recordings/`.
   - Keeps `GPIO 4` (Flash LED) and `GPIO 12/13` free by using 1-bit SDMMC mode.
 - **Combined Bluetooth-Mic MP4 Recording & SD Auto-Upload (`npm run record`)**: Muxes the ESP32-CAM video stream with a PC/Bluetooth headset microphone into a single synchronized `.mp4` (H.264 + AAC, `faststart`) and automatically uploads it over WiFi to the ESP32-CAM MicroSD card (`/sdcard/recordings/`).
@@ -60,8 +60,8 @@ On the classic ESP32, **ADC2 cannot be used while WiFi is active**, so analog au
 ## Quick Start
 
 ```bash
-git clone https://github.com/mehmetfiskindal/airmux.git
-cd airmux
+git clone https://github.com/mehmetfiskindal/OvMux.git
+cd OvMux
 npm install
 
 # 1. TypeScript type check & GeaStack C++ codegen
@@ -90,9 +90,9 @@ Copy [`sdcard-template/config.json`](sdcard-template/config.json) to the root of
 {
   "wifiSsid": "YOUR_WIFI_SSID",
   "wifiPassword": "YOUR_WIFI_PASSWORD",
-  "apSsid": "AIRMUX-CAM",
+  "apSsid": "OvMux-CAM",
   "apPassword": "geastack123",
-  "hostname": "airmux",
+  "hostname": "OvMux",
   "frameSize": "VGA",
   "jpegQuality": 15,
   "audioSampleRate": 16000,
@@ -102,7 +102,7 @@ Copy [`sdcard-template/config.json`](sdcard-template/config.json) to the root of
 }
 ```
 
-If WiFi connection fails or no credentials are provided, the board starts a fallback SoftAP named **`AIRMUX-CAM`** at `http://192.168.4.1/`.
+If WiFi connection fails or no credentials are provided, the board starts a fallback SoftAP named **`OvMux-CAM`** at `http://192.168.4.1/`.
 
 ## Combined MP4 Recording with Bluetooth Mic & Auto SD Upload
 

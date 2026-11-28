@@ -52,9 +52,9 @@ constexpr int PIN_SD_D0 = 2;
 struct RuntimeConfig {
   std::string wifiSsid = ESP32CAM_DEFAULT_WIFI_SSID;
   std::string wifiPassword = ESP32CAM_DEFAULT_WIFI_PASS;
-  std::string apSsid = "AIRMUX-CAM";
+  std::string apSsid = "OvMux-CAM";
   std::string apPassword = "geastack123";
-  std::string hostname = "airmux";
+  std::string hostname = "OvMux";
   std::string frameSize = "VGA";
   int jpegQuality = 15;
   int audioSampleRate = ESP32CAM_AUDIO_SAMPLE_RATE;
