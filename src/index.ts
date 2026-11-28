@@ -11,7 +11,7 @@ function initHeadlessApp(): void {
   Gpio.configureOutput(FLASH_LED_PIN)
   Gpio.write(FLASH_LED_PIN, false)
   console.log(
-    '[esp32cam] GeaStack headless ESP32-CAM hazir (frame=' +
+    '[airmux] AirMux headless ESP32-CAM hazir (frame=' +
       activeConfig.frameSize +
       ', audio=' +
       activeConfig.audioSampleRate +
@@ -23,7 +23,7 @@ function initHeadlessApp(): void {
 
 function heartbeat(): void {
   heartbeatTick = heartbeatTick + 1
-  console.log('[esp32cam] heartbeat #' + heartbeatTick + ' ap=' + activeConfig.apSsid)
+  console.log('[airmux] heartbeat #' + heartbeatTick + ' ap=' + activeConfig.apSsid)
 }
 
 initHeadlessApp()

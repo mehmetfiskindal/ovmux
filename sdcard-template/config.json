@@ -1,9 +1,9 @@
 {
   "wifiSsid": "WIFI_AG_ADINIZ",
   "wifiPassword": "WIFI_SIFRENIZ",
-  "apSsid": "ESP32CAM-GEA",
+  "apSsid": "AIRMUX-CAM",
   "apPassword": "geastack123",
-  "hostname": "esp32cam",
+  "hostname": "airmux",
   "frameSize": "VGA",
   "jpegQuality": 15,
   "audioSampleRate": 16000,

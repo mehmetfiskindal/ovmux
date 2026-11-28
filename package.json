@@ -1,19 +1,20 @@
 {
-  "name": "esp32cam-stream",
+  "name": "airmux",
   "version": "0.1.0",
   "license": "GPL-3.0-only",
   "author": "Mehmet Fiskindal",
   "type": "module",
-  "description": "GeaStack Embedded headless ESP32-CAM (ESP-32S) WiFi video & 3.5mm analog audio streamer with MicroSD recording and RTMP relay",
+  "description": "AirMux — GeaStack Embedded headless ESP32-CAM (ESP-32S) WiFi video & audio streamer with Bluetooth-mic MP4 muxing, MicroSD recording, and RTMP relay",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mehmetfiskindal/esp32cam-stream.git"
+    "url": "https://github.com/mehmetfiskindal/airmux.git"
   },
-  "homepage": "https://github.com/mehmetfiskindal/esp32cam-stream#readme",
+  "homepage": "https://github.com/mehmetfiskindal/airmux#readme",
   "bugs": {
-    "url": "https://github.com/mehmetfiskindal/esp32cam-stream/issues"
+    "url": "https://github.com/mehmetfiskindal/airmux/issues"
   },
   "keywords": [
+    "airmux",
     "esp32",
     "esp32-cam",
     "ov2640",
@@ -45,9 +46,9 @@
     "typescript": "^5.9.3"
   },
   "gea": {
-    "id": "esp32cam-stream",
-    "name": "ESP32-CAM Streamer",
-    "description": "Headless ESP32-CAM (ESP-32S) WiFi MJPEG + analog 3.5mm audio streamer & SD recorder",
+    "id": "airmux",
+    "name": "AirMux",
+    "description": "AirMux — Headless ESP32-CAM (ESP-32S) WiFi MJPEG + audio streamer, MP4 muxer & SD recorder",
     "entry": "src/index.ts",
     "nativeSources": [
       "native/esp32cam_camera.cpp",

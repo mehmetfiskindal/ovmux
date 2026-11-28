@@ -1,4 +1,4 @@
-# ESP32-CAM Stream (GeaStack Embedded)
+# AirMux
 
 [![Lisans: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Platform: ESP32-CAM](https://img.shields.io/badge/Platform-ESP32--CAM%20(AI--Thinker)-orange.svg)](#donanim-ve-pin-semasi)
@@ -6,7 +6,7 @@
 
 [English](README.md) | [Türkçe](README.tr.md) | [Hızlı Başvuru (Cheatsheet)](CHEATSHEET.md)
 
-Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaStack Embedded** (`geatsc`) ve **ESP-IDF** tabanlı WiFi canlı video & ses yayın yazılımı. Yüksek FPS MJPEG canlı akış, opsiyonel 3.5mm analog ses yakalama, MicroSD kayıt, Bluetooth kulaklık mikrofonuyla birleşik `.mp4` kaydedip otomatik SD karta yükleme (`npm run record`), dahili web kontrol paneli ve **YouTube Live / Twitch / Kick / Facebook Live** için Node.js + FFmpeg RTMP yayın köprüsü içerir.
+**AirMux**, ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaStack Embedded** (`geatsc`) ve **ESP-IDF** tabanlı WiFi canlı video & ses yayın yazılımıdır. Yüksek FPS MJPEG canlı akış, opsiyonel 3.5mm analog ses yakalama, MicroSD kayıt, Bluetooth kulaklık mikrofonuyla birleşik `.mp4` kaydedip otomatik SD karta yükleme (`npm run record`), dahili web kontrol paneli ve **YouTube Live / Twitch / Kick / Facebook Live** için Node.js + FFmpeg RTMP yayın köprüsü içerir.
 
 ![ESP32-CAM Bağlantı ve Hızlı Başvuru Şeması](docs/esp32cam-cheatsheet.png)
 
@@ -15,7 +15,7 @@ Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaSt
 - **OV2640 Kamera (Yüksek FPS MJPEG)**: AI-Thinker ESP32-CAM pin düzeni, PSRAM çift tamponlu akış, adanmış Core-1 yayın sunucusu (`:81/stream`) ve anlık JPEG fotoğraf (`/capture`).
 - **Dahili Web Kontrol Paneli (`/`)**: Canlı önizleme, anlık çözünürlük/JPEG kalite ayarı, flaş LED kontrolü, MicroSD kayıt başlat/durdur ve kayıtlı dosyaları listeleme/indirme.
 - **MicroSD Kart (1-bit SDMMC)**:
-  - Açılışta `/sdcard/config.json` dosyasından WiFi SSID/şifre ve çalışma ayarlarını okur (bulamazsa `192.168.4.1` adresinde `ESP32CAM-GEA` SoftAP açar).
+  - Açılışta `/sdcard/config.json` dosyasından WiFi SSID/şifre ve çalışma ayarlarını okur (bulamazsa `192.168.4.1` adresinde `AIRMUX-CAM` SoftAP açar).
   - `/sdcard/recordings/` altına `.mjpeg` video, `.wav` ses, `.jpg` fotoğraf ve `npm run record` ile yüklenen birleşik `.mp4` kayıtlarını saklar.
   - 1-bit SDMMC modu sayesinde `GPIO 4` (Flaş LED) ve `GPIO 12/13` pinleri boşta kalır.
 - **Bluetooth Mikrofonlu Sesli MP4 Kaydı & Otomatik SD Karta Yazma (`npm run record`)**: Bilgisayara bağlı Bluetooth kulaklık mikrofonu ile ESP32-CAM görüntüsünü gerçek zamanlı tek bir `.mp4` (H.264 + AAC) dosyasında birleştirir ve kayıt bitince WiFi üzerinden otomatik olarak ESP32-CAM'in MicroSD kartına (`/sdcard/recordings/`) yükler.
@@ -60,8 +60,8 @@ Klasik ESP32'de **WiFi açıkken ADC2 pinleri çalışmaz**; bu yüzden ses giri
 ## Kurulum ve Derleme
 
 ```bash
-git clone https://github.com/mehmetfiskindal/esp32cam-stream.git
-cd esp32cam-stream
+git clone https://github.com/mehmetfiskindal/airmux.git
+cd airmux
 npm install
 
 # 1. TypeScript tip kontrolü ve GeaStack C++ derlemesi
@@ -91,9 +91,9 @@ npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
 {
   "wifiSsid": "WIFI_AG_ADINIZ",
   "wifiPassword": "WIFI_SIFRENIZ",
-  "apSsid": "ESP32CAM-GEA",
+  "apSsid": "AIRMUX-CAM",
   "apPassword": "geastack123",
-  "hostname": "esp32cam",
+  "hostname": "airmux",
   "frameSize": "VGA",
   "jpegQuality": 15,
   "audioSampleRate": 16000,
@@ -103,7 +103,7 @@ npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
 }
 ```
 
-WiFi bağlanamazsa cihaz otomatik olarak **`ESP32CAM-GEA`** (`http://192.168.4.1/`) erişim noktası açar.
+WiFi bağlanamazsa cihaz otomatik olarak **`AIRMUX-CAM`** (`http://192.168.4.1/`) erişim noktası açar.
 
 ## Bluetooth Mikrofonla Birleşik MP4 Kaydı ve SD Karta Yazma
 
