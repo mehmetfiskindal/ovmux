@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -345,12 +346,42 @@ SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHan
 
   outHandle.file = std::fopen(outHandle.tempPath.c_str(), "wb");
   if (!outHandle.file) {
-    ESP_LOGE(TAG, "Gecici upload dosyasi acilamadi: %s", outHandle.tempPath.c_str());
+    const int openErr = errno;
+    ESP_LOGW(TAG, "Gecici upload dosyasi acilamadi (%s, errno=%d)", outHandle.tempPath.c_str(),
+             openErr);
     xSemaphoreTake(s_recMutex, portMAX_DELAY);
     s_uploadActive = false;
     xSemaphoreGive(s_recMutex);
-    outHandle = {};
-    return SdUploadStatus::IoError;
+
+    if (openErr != ENOSPC) {
+      if (!remountSdCard()) {
+        outHandle = {};
+        return SdUploadStatus::SdNotReady;
+      }
+      xSemaphoreTake(s_recMutex, portMAX_DELAY);
+      if (s_recording || s_uploadActive) {
+        xSemaphoreGive(s_recMutex);
+        outHandle = {};
+        return SdUploadStatus::Busy;
+      }
+      s_uploadActive = true;
+      xSemaphoreGive(s_recMutex);
+
+      ensureRecordingsDir();
+      outHandle.file = std::fopen(outHandle.tempPath.c_str(), "wb");
+      if (!outHandle.file) {
+        ESP_LOGE(TAG, "Remount sonrasi gecici upload dosyasi acilamadi: %s",
+                 outHandle.tempPath.c_str());
+        xSemaphoreTake(s_recMutex, portMAX_DELAY);
+        s_uploadActive = false;
+        xSemaphoreGive(s_recMutex);
+        outHandle = {};
+        return SdUploadStatus::IoError;
+      }
+    } else {
+      outHandle = {};
+      return SdUploadStatus::IoError;
+    }
   }
 
   std::setvbuf(outHandle.file, nullptr, _IOFBF, 8192);

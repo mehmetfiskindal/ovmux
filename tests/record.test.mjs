@@ -112,12 +112,14 @@ test('buildFfmpegArgs builds valid FFmpeg args for pc, esp32, none, duration, an
   assert.ok(pcArgs.includes('http://192.168.1.50:81/stream'))
   assert.ok(pcArgs.includes('pulse'))
   assert.ok(pcArgs.includes('default'))
+  assert.ok(pcArgs.includes('-vf'))
+  assert.ok(pcArgs.includes('setpts=PTS-STARTPTS'))
   assert.ok(pcArgs.includes('libx264'))
   assert.ok(pcArgs.includes('-fps_mode'))
   assert.ok(pcArgs.includes('cfr'))
   assert.ok(pcArgs.includes('-crf'))
   assert.ok(pcArgs.includes('23'))
-  assert.ok(pcArgs.includes('aresample=async=1:first_pts=0'))
+  assert.ok(pcArgs.includes('asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0'))
   assert.ok(pcArgs.includes('aac'))
   assert.ok(pcArgs.includes('-movflags'))
   assert.ok(pcArgs.includes('+faststart'))
@@ -290,6 +292,170 @@ test('real FFmpeg output flags + graceful q stop produce playable H.264 + AAC MP
     assert.ok(codecs.includes('h264'), `expected h264 stream, got ${codecs}`)
     assert.ok(codecs.includes('aac'), `expected aac stream, got ${codecs}`)
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('record.mjs handles process-group SIGINT (Ctrl+C) cleanly and uploads playable MP4', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'esp32cam-ctrlc-test-'))
+  const outPath = join(dir, 'ctrlc.mp4')
+  const uploadedPath = join(dir, 'uploaded.mp4')
+
+  // Generate one real tiny JPEG frame for the mock MJPEG stream
+  const jpegRes = spawnSync(
+    'ffmpeg',
+    [
+      '-hide_banner', '-loglevel', 'error',
+      '-f', 'lavfi', '-i', 'color=c=blue:s=160x120:r=15:d=0.1',
+      '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'mjpeg', '-',
+    ],
+    { maxBuffer: 1024 * 1024 }
+  )
+  assert.equal(jpegRes.status, 0, 'failed to synthesize test JPEG frame')
+  const jpegFrame = jpegRes.stdout
+  assert.ok(jpegFrame.length > 100)
+
+  const streamTimers = new Set()
+  let uploadedUrl = ''
+  let uploadedBuf = Buffer.alloc(0)
+
+  const server = http.createServer((req, res) => {
+    if (req.url === '/stream') {
+      res.writeHead(200, {
+        'Content-Type': 'multipart/x-mixed-replace;boundary=geastackframe',
+        'Cache-Control': 'no-cache',
+      })
+      const sendFrame = () => {
+        if (res.writableEnded || res.destroyed) return
+        res.write(
+          `\r\n--geastackframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpegFrame.length}\r\n\r\n`
+        )
+        res.write(jpegFrame)
+      }
+      sendFrame()
+      const timer = setInterval(sendFrame, 65)
+      streamTimers.add(timer)
+      req.on('close', () => {
+        clearInterval(timer)
+        streamTimers.delete(timer)
+      })
+      return
+    }
+
+    if (req.method === 'POST' && req.url?.startsWith('/api/sd/upload?')) {
+      uploadedUrl = req.url
+      const chunks = []
+      req.on('data', (c) => chunks.push(c))
+      req.on('end', () => {
+        uploadedBuf = Buffer.concat(chunks)
+        writeFileSync(uploadedPath, uploadedBuf)
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ ok: true, name: 'ctrlc.mp4', size: uploadedBuf.length }))
+      })
+      return
+    }
+
+    res.writeHead(404)
+    res.end('not found')
+  })
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+
+  try {
+    // Spawn record.mjs in its own process group so kill(-pid, 'SIGINT') simulates real terminal Ctrl+C
+    const cli = spawn(
+      process.execPath,
+      [
+        'scripts/record.mjs',
+        '--ip', '127.0.0.1',
+        '--port', String(port),
+        '--stream-port', String(port),
+        '--mic', 'none',
+        '--out', outPath,
+      ],
+      { detached: true, stdio: ['ignore', 'pipe', 'pipe'] }
+    )
+
+    let stdout = ''
+    let stderr = ''
+    cli.stdout.on('data', (d) => { stdout += d.toString() })
+    cli.stderr.on('data', (d) => { stderr += d.toString() })
+
+    await new Promise((resolve) => setTimeout(resolve, 1400))
+    process.kill(-cli.pid, 'SIGINT')
+
+    const code = await new Promise((resolve, reject) => {
+      const killer = setTimeout(() => {
+        try { process.kill(-cli.pid, 'SIGKILL') } catch {}
+        reject(new Error(`record.mjs hung after SIGINT\nstdout: ${stdout}\nstderr: ${stderr}`))
+      }, 10000)
+      cli.on('error', (err) => { clearTimeout(killer); reject(err) })
+      cli.on('exit', (exitCode) => { clearTimeout(killer); resolve(exitCode) })
+    })
+
+    assert.equal(code, 0, `record.mjs exited ${code} instead of 0\nstdout: ${stdout}\nstderr: ${stderr}`)
+    assert.equal(uploadedUrl, '/api/sd/upload?name=ctrlc.mp4')
+    assert.ok(uploadedBuf.length > 0)
+
+    const probe = spawnSync(
+      'ffprobe',
+      ['-v', 'error', '-show_streams', '-of', 'json', uploadedPath],
+      { encoding: 'utf8' }
+    )
+    assert.equal(probe.status, 0, probe.stderr)
+    const streams = JSON.parse(probe.stdout).streams
+    const videoStream = streams.find((s) => s.codec_name === 'h264')
+    const audioStream = streams.find((s) => s.codec_name === 'aac')
+    assert.ok(videoStream, `expected h264 in uploaded MP4, got ${streams.map((s) => s.codec_name)}`)
+    assert.ok(audioStream, `expected aac in uploaded MP4, got ${streams.map((s) => s.codec_name)}`)
+    assert.ok(Number(videoStream.nb_frames) > 0, `expected >0 video frames, got ${videoStream.nb_frames}`)
+    assert.ok(Number(audioStream.nb_frames) > 0, `expected >0 audio frames, got ${audioStream.nb_frames}`)
+  } finally {
+    for (const t of streamTimers) clearInterval(t)
+    server.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('uploadFileToSd stops reading fileStream immediately on early 409 response', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'esp32cam-early409-test-'))
+  const filePath = join(dir, 'big.mp4')
+  writeFileSync(filePath, Buffer.alloc(8 * 1024 * 1024, 0x41))
+
+  const server = http.createServer((req, res) => {
+    // Reply 409 immediately without draining request body
+    res.writeHead(409, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ok: false, error: 'SD kart mesgul' }))
+  })
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+
+  try {
+    let settled = false
+    let progressAfterSettled = 0
+
+    await assert.rejects(
+      () =>
+        uploadFileToSd({
+          filePath,
+          ip: '127.0.0.1',
+          port,
+          remoteName: 'big.mp4',
+          onProgress: () => {
+            if (settled) progressAfterSettled++
+          },
+        }),
+      /SD kart mesgul/
+    )
+    settled = true
+
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    assert.equal(progressAfterSettled, 0, 'fileStream continued reading after early 409 rejection')
+    assert.equal(existsSync(filePath), true)
+  } finally {
+    server.close()
     rmSync(dir, { recursive: true, force: true })
   }
 })

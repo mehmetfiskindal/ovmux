@@ -109,10 +109,46 @@ async function main() {
   console.log('Kaydi durdurmak ve MP4 dosyasini kapatmak icin Ctrl+C basin...\n')
 
   const ffmpegArgs = buildFfmpegArgs(opts)
-  const child = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'inherit', 'inherit'] })
+  // Spawn detached so terminal Ctrl+C (SIGINT) hits only record.mjs, letting us
+  // stop ffmpeg cleanly via 'q\n' (exit 0) instead of ffmpeg exiting 255 on SIGINT.
+  const child = spawn('ffmpeg', ffmpegArgs, {
+    detached: true,
+    stdio: ['pipe', 'inherit', 'inherit'],
+  })
+  child.stdin.on('error', () => {})
 
   let stopRequested = false
   let forceKilled = false
+  let termFallbackTimer = null
+  let killFallbackTimer = null
+
+  const clearStopTimers = () => {
+    if (termFallbackTimer) {
+      clearTimeout(termFallbackTimer)
+      termFallbackTimer = null
+    }
+    if (killFallbackTimer) {
+      clearTimeout(killFallbackTimer)
+      killFallbackTimer = null
+    }
+  }
+
+  const killChild = (sig) => {
+    try {
+      if (child.pid) process.kill(-child.pid, sig)
+    } catch {
+      try {
+        child.kill(sig)
+      } catch {}
+    }
+  }
+
+  const cleanupOrphan = () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      killChild('SIGKILL')
+    }
+  }
+  process.once('exit', cleanupOrphan)
 
   const handleStopSignal = () => {
     if (!stopRequested) {
@@ -121,12 +157,23 @@ async function main() {
       try {
         child.stdin.write('q\n')
       } catch {
-        child.kill('SIGINT')
+        killChild('SIGTERM')
       }
+      termFallbackTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          killChild('SIGTERM')
+          killFallbackTimer = setTimeout(() => {
+            if (child.exitCode === null && child.signalCode === null) {
+              killChild('SIGKILL')
+            }
+          }, 2000)
+        }
+      }, 5000)
     } else if (!forceKilled) {
       forceKilled = true
+      clearStopTimers()
       console.log('\nZorla sonlandiriliyor (SD yukleme iptal edildi)...')
-      child.kill('SIGKILL')
+      killChild('SIGKILL')
     }
   }
 
@@ -136,8 +183,14 @@ async function main() {
   let exitCode = 1
   try {
     exitCode = await new Promise((resolvePromise, rejectPromise) => {
-      child.on('error', rejectPromise)
-      child.on('exit', (code) => resolvePromise(code ?? 1))
+      child.on('error', (err) => {
+        clearStopTimers()
+        rejectPromise(err)
+      })
+      child.on('exit', (code) => {
+        clearStopTimers()
+        resolvePromise(code ?? 1)
+      })
     })
   } catch (err) {
     if (err.code === 'ENOENT') {
@@ -147,8 +200,10 @@ async function main() {
     }
     process.exit(1)
   } finally {
+    clearStopTimers()
     process.off('SIGINT', handleStopSignal)
     process.off('SIGTERM', handleStopSignal)
+    process.off('exit', cleanupOrphan)
   }
 
   if (forceKilled) {

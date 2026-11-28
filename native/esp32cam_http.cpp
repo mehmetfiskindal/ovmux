@@ -16,6 +16,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/semphr.h"
 #include "lwip/sockets.h"
 #include "nvs_flash.h"
 
@@ -36,6 +37,30 @@ httpd_handle_t s_streamServer = nullptr;
 int s_streamPort = 81;
 std::atomic<int> s_streamClients{0};
 std::atomic<int> s_streamFpsX10{0};
+SemaphoreHandle_t s_wifiPsMutex = nullptr;
+int s_wifiBoostRefCount = 0;
+
+void acquireWifiPerfBoost() {
+  if (s_wifiPsMutex == nullptr) return;
+  xSemaphoreTake(s_wifiPsMutex, portMAX_DELAY);
+  s_wifiBoostRefCount++;
+  if (!s_isSoftAp && s_wifiBoostRefCount == 1) {
+    esp_wifi_set_ps(WIFI_PS_NONE);
+  }
+  xSemaphoreGive(s_wifiPsMutex);
+}
+
+void releaseWifiPerfBoost() {
+  if (s_wifiPsMutex == nullptr) return;
+  xSemaphoreTake(s_wifiPsMutex, portMAX_DELAY);
+  if (s_wifiBoostRefCount > 0) {
+    s_wifiBoostRefCount--;
+    if (!s_isSoftAp && s_wifiBoostRefCount == 0) {
+      esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    }
+  }
+  xSemaphoreGive(s_wifiPsMutex);
+}
 
 constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
 <html lang="tr">
@@ -326,10 +351,8 @@ esp_err_t handleStream(httpd_req_t* req) {
   httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
 
-  if (s_streamClients.fetch_add(1) == 0 && !s_isSoftAp) {
-    // Disable WiFi modem sleep while actively streaming for max FPS & low jitter
-    esp_wifi_set_ps(WIFI_PS_NONE);
-  }
+  s_streamClients.fetch_add(1);
+  acquireWifiPerfBoost();
 
   esp_err_t res = ESP_OK;
   char partBuf[128];
@@ -371,11 +394,8 @@ esp_err_t handleStream(httpd_req_t* req) {
 
   if (s_streamClients.fetch_sub(1) == 1) {
     s_streamFpsX10.store(0);
-    if (!s_isSoftAp) {
-      // Restore modem sleep when idle to reduce heat & power draw
-      esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-    }
   }
+  releaseWifiPerfBoost();
   return res;
 }
 
@@ -545,19 +565,32 @@ esp_err_t sendJsonStatus(httpd_req_t* req, const char* status, const char* body)
   return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
 }
 
+// Closes the HTTP session immediately after sending error JSON when unread body bytes remain,
+// preventing ESP-IDF's httpd_req_delete() from stalling Core 0 in 32-byte purge reads.
+esp_err_t sendUploadErrorAndClose(httpd_req_t* req, const char* status, const char* body) {
+  const int sockfd = httpd_req_to_sockfd(req);
+  if (sockfd >= 0) {
+    int nodelay = 1;
+    setsockopt(sockfd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
+  }
+  httpd_resp_set_hdr(req, "Connection", "close");
+  sendJsonStatus(req, status, body);
+  return ESP_FAIL;
+}
+
 esp_err_t handleSdUpload(httpd_req_t* req) {
   char query[160] = {};
   char nameVal[96] = {};
   if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
       httpd_query_key_value(query, "name", nameVal, sizeof(nameVal)) != ESP_OK) {
-    return sendJsonStatus(req, "400 Bad Request",
-                          "{\"ok\":false,\"error\":\"name parametresi eksik\"}");
+    return sendUploadErrorAndClose(req, "400 Bad Request",
+                                   "{\"ok\":false,\"error\":\"name parametresi eksik\"}");
   }
 
   const std::string name(nameVal);
   if (!isValidUploadFilename(name)) {
-    return sendJsonStatus(req, "400 Bad Request",
-                          "{\"ok\":false,\"error\":\"Gecersiz dosya adi\"}");
+    return sendUploadErrorAndClose(req, "400 Bad Request",
+                                   "{\"ok\":false,\"error\":\"Gecersiz dosya adi\"}");
   }
   if (req->content_len == 0) {
     return sendJsonStatus(req, "400 Bad Request",
@@ -569,17 +602,18 @@ esp_err_t handleSdUpload(httpd_req_t* req) {
   if (st != SdUploadStatus::Ok) {
     switch (st) {
       case SdUploadStatus::InvalidName:
-        return sendJsonStatus(req, "400 Bad Request",
-                              "{\"ok\":false,\"error\":\"Gecersiz dosya adi\"}");
+        return sendUploadErrorAndClose(req, "400 Bad Request",
+                                       "{\"ok\":false,\"error\":\"Gecersiz dosya adi\"}");
       case SdUploadStatus::Busy:
-        return sendJsonStatus(req, "409 Conflict",
-                              "{\"ok\":false,\"error\":\"SD kart mesgul (kayit veya yukleme aktif)\"}");
+        return sendUploadErrorAndClose(
+            req, "409 Conflict",
+            "{\"ok\":false,\"error\":\"SD kart mesgul (kayit veya yukleme aktif)\"}");
       case SdUploadStatus::SdNotReady:
-        return sendJsonStatus(req, "503 Service Unavailable",
-                              "{\"ok\":false,\"error\":\"MicroSD kart hazir degil\"}");
+        return sendUploadErrorAndClose(req, "503 Service Unavailable",
+                                       "{\"ok\":false,\"error\":\"MicroSD kart hazir degil\"}");
       default:
-        return sendJsonStatus(req, "500 Internal Server Error",
-                              "{\"ok\":false,\"error\":\"Gecici dosya acilamadi\"}");
+        return sendUploadErrorAndClose(req, "500 Internal Server Error",
+                                       "{\"ok\":false,\"error\":\"Gecici dosya acilamadi\"}");
     }
   }
 
@@ -587,14 +621,11 @@ esp_err_t handleSdUpload(httpd_req_t* req) {
   std::unique_ptr<char[]> buf(new (std::nothrow) char[CHUNK_SIZE]);
   if (!buf) {
     finishSdUpload(handle, false);
-    return sendJsonStatus(req, "500 Internal Server Error",
-                          "{\"ok\":false,\"error\":\"Yetersiz bellek\"}");
+    return sendUploadErrorAndClose(req, "500 Internal Server Error",
+                                   "{\"ok\":false,\"error\":\"Yetersiz bellek\"}");
   }
 
-  const bool boostWifi = (!s_isSoftAp && s_streamClients.load() == 0);
-  if (boostWifi) {
-    esp_wifi_set_ps(WIFI_PS_NONE);
-  }
+  acquireWifiPerfBoost();
 
   size_t remaining = req->content_len;
   size_t totalWritten = 0;
@@ -605,7 +636,7 @@ esp_err_t handleSdUpload(httpd_req_t* req) {
     const size_t toRead = remaining < CHUNK_SIZE ? remaining : CHUNK_SIZE;
     const int received = httpd_req_recv(req, buf.get(), toRead);
     if (received == HTTPD_SOCK_ERR_TIMEOUT) {
-      if (++timeouts <= 3) {
+      if (++timeouts <= 2) {
         continue;
       }
       ESP_LOGE(TAG, "SD yukleme zaman asimi: %s", name.c_str());
@@ -629,14 +660,13 @@ esp_err_t handleSdUpload(httpd_req_t* req) {
     totalWritten += static_cast<size_t>(received);
   }
 
-  if (boostWifi && s_streamClients.load() == 0) {
-    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
-  }
+  releaseWifiPerfBoost();
 
   const bool committed = finishSdUpload(handle, ok && remaining == 0);
   if (!committed) {
-    return sendJsonStatus(req, "500 Internal Server Error",
-                          "{\"ok\":false,\"error\":\"SD yazma veya aktarim tamamlanamadi\"}");
+    return sendUploadErrorAndClose(
+        req, "500 Internal Server Error",
+        "{\"ok\":false,\"error\":\"SD yazma veya aktarim tamamlanamadi\"}");
   }
 
   ESP_LOGI(TAG, "SD yukleme tamamlandi: %s (%u bytes)", name.c_str(),
@@ -725,6 +755,9 @@ float getStreamFps() { return static_cast<float>(s_streamFpsX10.load()) / 10.0f;
 
 bool startHttpServer(int port) {
   s_streamPort = port + 1;
+  if (s_wifiPsMutex == nullptr) {
+    s_wifiPsMutex = xSemaphoreCreateMutex();
+  }
 
   // 1. Control & API server (Core 0, port 80) — never blocked by MJPEG stream loop
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -735,7 +768,7 @@ bool startHttpServer(int port) {
   config.max_uri_handlers = 14;
   config.max_open_sockets = 5;
   config.lru_purge_enable = true;
-  config.recv_wait_timeout = 15;
+  config.recv_wait_timeout = 10;
   config.send_wait_timeout = 5;
   config.uri_match_fn = httpd_uri_match_wildcard;
 

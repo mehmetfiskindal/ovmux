@@ -126,6 +126,7 @@ export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }) {
     args.push('-t', String(duration))
   }
   args.push(
+    '-vf', 'setpts=PTS-STARTPTS',
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-fps_mode', 'cfr',
@@ -138,7 +139,7 @@ export function buildMp4OutputArgs({ fps, crf, bitrate, duration, outPath }) {
     args.push('-crf', String(crf))
   }
   args.push(
-    '-af', 'aresample=async=1:first_pts=0',
+    '-af', 'asetpts=PTS-STARTPTS,aresample=async=1:first_pts=0',
     '-c:a', 'aac',
     '-b:a', '128k',
     '-ar', '44100',
@@ -203,15 +204,25 @@ export function uploadFileToSd({
 
   return new Promise((resolvePromise, rejectPromise) => {
     let settled = false
+    let fileStream = null
+    let req = null
+
     const done = (err, val) => {
       if (settled) return
       settled = true
+      if (fileStream) {
+        if (req) fileStream.unpipe(req)
+        fileStream.destroy()
+      }
+      if (err && req && !req.destroyed) {
+        req.destroy()
+      }
       if (err) rejectPromise(err)
       else resolvePromise(val)
     }
 
     const path = `/api/sd/upload?name=${encodeURIComponent(remoteName)}`
-    const req = http.request(
+    req = http.request(
       {
         hostname: ip,
         port,
@@ -259,16 +270,16 @@ export function uploadFileToSd({
       done(new Error(`ESP32-CAM baglanti hatasi: ${err.message}`))
     })
 
-    const fileStream = createReadStream(filePath)
+    fileStream = createReadStream(filePath)
     let sent = 0
     fileStream.on('data', (chunk) => {
+      if (settled) return
       sent += chunk.length
       if (typeof onProgress === 'function') {
         onProgress({ sent, total })
       }
     })
     fileStream.on('error', (err) => {
-      req.destroy(err)
       done(new Error(`Dosya okuma hatasi: ${err.message}`))
     })
 
