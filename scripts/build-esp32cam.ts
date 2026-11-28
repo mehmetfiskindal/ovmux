@@ -102,9 +102,10 @@ function runShell(cmd: string, cwd = rootDir): void {
   }
 }
 
-// 1. GeaStack TypeScript check & geatsc C++ compilation
+// 1. GeaStack TypeScript check, web UI header build & geatsc C++ compilation
 if (action === 'build' || action === 'run') {
   runShell('npm run check', rootDir)
+  runShell('npm run build:web', rootDir)
   runShell('npm run compile:cpp', rootDir)
 }
 
