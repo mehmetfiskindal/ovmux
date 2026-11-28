@@ -192,4 +192,10 @@ npm run relay -- --ip 192.168.1.50 --mic none --rtmp rtmp://sunucu/live/anahtar
 
 ---
 
-> **Yasal Uyarı:** Görüntü ve ses kaydı/yayını KVKK, TCK ve yerel gizlilik yasalarına tabidir; izinsiz veya gizli kayıt için kullanmayın. Cihaz yalnızca güvenilir yerel ağ (LAN) için tasarlanmıştır (`apiToken` kullanın; internete doğrudan açmayın). Ayrıntılar için [README.tr.md — Yasal Bilgilendirme](README.tr.md#yasal-bilgilendirme-ve-sorumluluk-reddi) bölümüne bakın.
+## 10. Yasal Uyarılar ve Kullanım İzinleri (Türkiye)
+
+- **Gizlilik ve Ses Kaydı (KVKK & TCK m. 133–134):** Görüntü ve ses kişisel veridir. Rızasız ses/görüntü kaydı ve gizli gözetim suçtur; güvenlik/izleme amaçlı kullanımlarda **sesi kapalı (`--mic none`)** tutun ve komşuların/3. kişilerin özel alanlarını çekmeyin.
+- **Ortak Alan, İşyeri ve Yasak Bölgeler:** Apartman/site ortak alanlarında **Kat Malikleri Kurulu kararı** ve kamera uyarı levhası; işyerlerinde **KVKK aydınlatma yükümlülüğü** zorunludur. Tuvalet/soyunma odaları ve askerî/güvenlik bölgelerinde çekim yasaktır.
+- **WiFi Frekansı ve Ticari Satış (BTK / CE RED):** 2.4 GHz WiFi bireysel/hobi kullanımında lisanssızdır (BTK izni gerekmez). Hazır ürün olarak ticari satışta **CE / RED** testleri, Uygunluk Beyanı (DoC) ve 7223 sayılı Kanun şartları zorunludur.
+- **Canlı Yayın (RTÜK & Vergi):** Bireysel/amatör yayınlarda RTÜK lisansı gerekmez; düzenli yayın akışlı profesyonel kanallar 6112 sayılı Kanun kapsamına girebilir. Düzenli yayın gelirinde vergi yükümlülüklerine (ör. GVK mük. m. 20/B) ve telif kurallarına uyulmalıdır.
+- **Ağ Güvenliği & Sorumluluk Reddi:** HTTP sunucusu şifresizdir; yalnızca güvenilir LAN'da güçlü `apiToken` ve `apPassword` ile kullanın, doğrudan internete açmayın. Ayrıntılar için [README.tr.md — Yasal Bilgilendirme](README.tr.md#yasal-bilgilendirme-ve-sorumluluk-reddi) bölümüne bakın *(genel bilgilendirmedir, hukuki danışmanlık değildir)*.
