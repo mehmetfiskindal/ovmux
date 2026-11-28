@@ -61,7 +61,7 @@ Klasik ESP32'de **WiFi açıkken ADC2 pinleri çalışmaz**; bu yüzden ses giri
 
 ## Gereksinimler
 
-- **Node.js** 20+ ve **npm**
+- **Node.js** 22.18+ ve **npm** (yerleşik TypeScript çalıştırma)
 - **ESP-IDF** (v5.x / v6.x) ve ayarlı `IDF_PATH` ortam değişkeni
 - **FFmpeg** (`npm run record` MP4 birleştirme ve `npm run relay` RTMP yayını için gereklidir): `sudo apt install ffmpeg`
 - **USB-UART Adaptörü** (FTDI / CP2102 / ESP32-CAM-MB)
@@ -73,8 +73,9 @@ git clone https://github.com/mehmetfiskindal/OvMux.git
 cd OvMux
 npm install
 
-# 1. TypeScript tip kontrolü ve GeaStack C++ derlemesi
+# 1. TypeScript tip kontrolü, Web UI başlık dosyası ve GeaStack C++ derlemesi
 npm run check
+npm run build:web
 npm run compile:cpp
 
 # 2. ESP32-CAM firmware derle (isteğe bağlı varsayılan WiFi bilgileriyle)

@@ -4,6 +4,9 @@
   "license": "GPL-3.0-only",
   "author": "Mehmet Fiskindal",
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "description": "OvMux — GeaStack Embedded headless ESP32-CAM (ESP-32S) WiFi video & audio streamer with Bluetooth-mic MP4 muxing, MicroSD recording, and RTMP relay",
   "repository": {
     "type": "git",
@@ -44,6 +47,7 @@
   "devDependencies": {
     "@geastack/cli": "^0.1.117",
     "@geastack/compiler": "^1.0.49",
+    "@types/node": "^22.20.5",
     "typescript": "^5.9.3"
   },
   "gea": {

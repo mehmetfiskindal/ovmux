@@ -61,7 +61,7 @@ On the classic ESP32, **ADC2 cannot be used while WiFi is active**, so analog au
 
 ## Prerequisites
 
-- **Node.js** 20+ and **npm**
+- **Node.js** 22.18+ and **npm** (native TypeScript execution)
 - **ESP-IDF** (v5.x / v6.x) with `IDF_PATH` configured
 - **FFmpeg** (required for `npm run record` MP4 muxing and `npm run relay` RTMP streaming): `sudo apt install ffmpeg`
 - **USB-UART Adapter** (FTDI / CP2102 / ESP32-CAM-MB)
@@ -73,8 +73,9 @@ git clone https://github.com/mehmetfiskindal/OvMux.git
 cd OvMux
 npm install
 
-# 1. TypeScript type check & GeaStack C++ codegen
+# 1. TypeScript type check, Web UI header & GeaStack C++ codegen
 npm run check
+npm run build:web
 npm run compile:cpp
 
 # 2. Build ESP32-CAM firmware (optionally bake default WiFi credentials)

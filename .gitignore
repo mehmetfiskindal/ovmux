@@ -11,6 +11,7 @@ esp32cam-target/build/
 # Compiled binaries / C++ local test outputs
 *.o
 *.a
+*.d
 *.out
 *.bin
 *.elf
@@ -21,8 +22,9 @@ esp32cam-target/managed_components/
 esp32cam-target/sdkconfig
 esp32cam-target/sdkconfig.old
 
-# GeaStack compiler generated C++ files
+# Generated C++ files (GeaStack compiler & Web UI builder)
 esp32cam-target/main/generated/
+native/esp32cam_web_ui.h
 
 # Local media / recordings
 recordings/
@@ -48,7 +50,11 @@ Thumbs.db
 *.swp
 *.swo
 *~
+*.tmp
+*.bak
 *.log
+npm-debug.log*
+.npm/
 
 # Local tooling / docs
 docs/superpowers/

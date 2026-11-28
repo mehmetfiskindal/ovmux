@@ -53,6 +53,9 @@ GND ───[10kΩ]──┴──► GND
 # TypeScript tip kontrolü
 npm run check
 
+# Web UI (web/ -> native/esp32cam_web_ui.h) üretimi
+npm run build:web
+
 # GeaStack (geatsc) -> C++ derlemesi
 npm run compile:cpp
 
