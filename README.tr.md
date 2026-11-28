@@ -18,6 +18,7 @@ Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaSt
   - Açılışta `/sdcard/config.json` dosyasından WiFi SSID/şifre ve çalışma ayarlarını okur (bulamazsa `192.168.4.1` adresinde `ESP32CAM-GEA` SoftAP açar).
   - `/sdcard/recordings/` altına `.mjpeg` video, `.wav` ses ve `.jpg` fotoğraf kaydeder.
   - 1-bit SDMMC modu sayesinde `GPIO 4` (Flaş LED) ve `GPIO 12/13` pinleri boşta kalır.
+- **Bluetooth Mikrofonlu Sesli MP4 Kaydı & Otomatik SD Karta Yazma (`npm run record`)**: Bilgisayara bağlı Bluetooth kulaklık mikrofonu ile ESP32-CAM görüntüsünü gerçek zamanlı tek bir `.mp4` (H.264 + AAC) dosyasında birleştirir ve kayıt bitince WiFi üzerinden otomatik olarak ESP32-CAM'in MicroSD kartına (`/sdcard/recordings/`) yükler.
 - **Popüler Platformlara RTMP Canlı Yayın (`npm run relay`)**: Klasik ESP32'de donanımsal H.264 kodlayıcı bulunmadığından, dahili FFmpeg köprüsü ESP32-CAM MJPEG akışını + sesi (PC/Bluetooth mikrofon veya ESP32 3.5mm girişi) gerçek zamanlı H.264 + AAC'ye çevirip doğrudan YouTube, Twitch, Kick, Facebook Live veya özel RTMP sunucularına gönderir.
 - **Opsiyonel 3.5mm Analog Ses Girişi**: ESP32 **ADC1 continuous DMA** (`ADC1_CHANNEL_5` / `GPIO 33`, WiFi ile çakışmaz) üzerinden 16 kHz 16-bit mono PCM/WAV ses akışı (`/audio`) ve yazılımsal DC-offset temizleme.
 
@@ -104,6 +105,26 @@ npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
 
 WiFi bağlanamazsa cihaz otomatik olarak **`ESP32CAM-GEA`** (`http://192.168.4.1/`) erişim noktası açar.
 
+## Bluetooth Mikrofonla Birleşik MP4 Kaydı ve SD Karta Yazma
+
+ESP32-CAM görüntüsüyle bilgisayara bağlı Bluetooth kulaklığın (örn. Nokia TWS-521) mikrofonunu tek bir senkron `.mp4` dosyasında birleştirip otomatik olarak ESP32-CAM'deki MicroSD karta yazmak için:
+
+```bash
+# 1. Bağlı mikrofonları kontrol et (varsayılan mikrofon '*' ile gösterilir)
+npm run record -- --list-mics
+
+# 2. Kaydı başlat — durdurup SD karta yüklemek için Ctrl+C basın
+npm run record -- --ip 192.168.1.50
+
+# Belirli süre (sn) kaydet ve otomatik SD karta yaz:
+npm run record -- --ip 192.168.1.50 --duration 60
+
+# Belirli bir Bluetooth mikrofonunu seç / SD'ye yazıldıktan sonra PC kopyasını sil:
+npm run record -- --ip 192.168.1.50 --mic-device bluez_input.XX:XX:XX:XX:XX:XX --delete-local
+```
+
+> Yerel yedekler varsayılan olarak `recordings/` klasöründe saklanır (`--no-upload` ile yalnızca PC'ye kaydedilebilir).
+
 ## YouTube / Twitch / Kick Canlı Yayın (RTMP)
 
 Cihaz WiFi'ye bağlandıktan sonra `npm run monitor` çıktısından IP adresini alın (örn. `192.168.1.50`):
@@ -142,7 +163,8 @@ Cihaz WiFi'ye bağlandıktan sonra `npm run monitor` çıktısından IP adresini
 | `/api/record/stop` | `POST` | Kaydı durdur ve WAV başlığını kapat |
 | `/api/flash?on=1` | `POST` | Flaş LED kontrolü (`on=1` / `on=0`) |
 | `/api/files` | `GET` | SD karttaki kayıtların JSON listesi (`?remount=1` kartı yeniden bağlar) |
-| `/sd/<dosya>` | `GET` | Kayıtlı dosyayı MicroSD karttan indir |
+| `/api/sd/upload?name=<dosya>` | `POST` | Birleşik `.mp4` vb. dosyayı akış halinde MicroSD karta (`/sdcard/recordings/`) yükle |
+| `/sd/<dosya>` | `GET` | Kayıtlı dosyayı MicroSD karttan indir / oynat |
 
 ## Sorun Giderme
 

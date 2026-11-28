@@ -68,7 +68,25 @@ npm run run
 
 ---
 
-## 5. Popüler Platformlara Canlı Yayın (RTMP Köprüsü)
+## 5. Bluetooth Mikrofonla Birleşik MP4 Kaydı (SD Karta Otomatik Yazma)
+
+```bash
+# Bluetooth kulaklik mikrofonu + ESP32-CAM -> tek MP4 (Ctrl+C ile durdurur ve SD karta yukler)
+npm run record -- --ip 192.168.1.50
+
+# 60 saniye kaydet ve otomatik SD karta yaz
+npm run record -- --ip 192.168.1.50 --duration 60
+
+# Belirli BT mikrofonu sec + SD yukleme bitince PC kopyasini sil
+npm run record -- --ip 192.168.1.50 --mic-device bluez_input.XX:XX:XX:XX:XX:XX --delete-local
+
+# Sadece PC'ye kaydet (SD karta yukleme)
+npm run record -- --ip 192.168.1.50 --no-upload
+```
+
+---
+
+## 6. Popüler Platformlara Canlı Yayın (RTMP Köprüsü)
 
 ```bash
 # Bluetooth kulaklik (orn. Nokia TWS-521 bilgisayara bagli — lehim gerektirmez!)
@@ -88,7 +106,7 @@ npm run relay -- --ip 192.168.1.50 --mic pc --platform kick --key sk_xxxxxxxx
 
 ---
 
-## 6. MicroSD `/config.json` Şablonu
+## 7. MicroSD `/config.json` Şablonu
 
 FAT32 formatlı kartın ana dizinine kaydedin:
 
@@ -110,7 +128,7 @@ FAT32 formatlı kartın ana dizinine kaydedin:
 
 ---
 
-## 7. HTTP & API Adresleri (`http://<ESP32_IP>`)
+## 8. HTTP & API Adresleri (`http://<ESP32_IP>`)
 
 | Adres | Metod | İşlev |
 | --- | --- | --- |
@@ -124,11 +142,12 @@ FAT32 formatlı kartın ana dizinine kaydedin:
 | `/api/record/stop` | `POST` | SD kaydı durdur ve WAV başlığını kapat |
 | `/api/flash?on=1` | `POST` | Flaş LED aç (`on=0` kapat) |
 | `/api/files` | `GET` | SD karttaki kayıtların JSON listesi (`?remount=1` ile kartı yeniden bağlar) |
-| `/sd/<dosya>` | `GET` | Kayıtlı fotoğraf/video/ses dosyasını indir |
+| `/api/sd/upload?name=<dosya>` | `POST` | Birleşik `.mp4` dosyasını akış halinde SD karta (`/sdcard/recordings/`) yükle |
+| `/sd/<dosya>` | `GET` | Kayıtlı fotoğraf/video/ses dosyasını indir / oynat |
 
 ---
 
-## 8. Hızlı Sorun Giderme
+## 9. Hızlı Sorun Giderme
 
 - **`Failed to connect` (Flash):** `IO0`–`GND` bağlı mı? RST'ye bastınız mı? Yeşil/Beyaz kabloları yer değiştirip deneyin.
 - **Kart sürekli reset atıyor (Brownout):** USB-UART 5V çıkışı zayıf olabilir; kaliteli USB portu veya harici 5V besleme kullanın.

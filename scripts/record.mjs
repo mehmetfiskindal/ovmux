@@ -1,0 +1,206 @@
+#!/usr/bin/env node
+/**
+ * ESP32-CAM (MJPEG) + Bluetooth/PC Mikrofonu -> Birlesik MP4 (H.264 + AAC) Kaydi
+ * ve otomatik olarak WiFi uzerinden ESP32-CAM MicroSD kartina yukleme araci.
+ *
+ * Kullanim:
+ *   npm run record -- --ip 192.168.1.50
+ *   npm run record -- --ip 192.168.1.50 --duration 30
+ *   npm run record -- --ip 192.168.1.50 --mic-device bluez_input.AA:BB:CC:DD:EE:FF
+ *   npm run record -- --list-mics
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+import { buildFfmpegArgs, parseRecordArgs, uploadFileToSd } from './record-lib.mjs'
+
+function printUsage() {
+  console.log(`Kullanim:
+  # Bluetooth kulaklik (varsayilan PC mikrofonu) + ESP32-CAM -> MP4 & otomatik SD kart:
+  npm run record -- --ip <ESP32_IP>
+
+  # Belirli sure kaydet (saniye) ve otomatik SD karta yaz:
+  npm run record -- --ip <ESP32_IP> --duration 60
+
+  # Belirli mikrofon cihazi sec:
+  npm run record -- --ip <ESP32_IP> --mic-device <PULSE_SOURCE>
+
+  # Sadece bilgisayara kaydet (SD karta yukleme):
+  npm run record -- --ip <ESP32_IP> --no-upload
+
+  # SD karta basariyla yazildiktan sonra PC kopyasini sil:
+  npm run record -- --ip <ESP32_IP> --delete-local
+
+  # Bilgisayardaki / Bluetooth mikrofonlari listele:
+  npm run record -- --list-mics
+
+Opsiyonel:
+  --mic pc|esp32|none   Ses kaynagi (varsayilan: pc)
+  --mic-device default  PulseAudio/PipeWire mikrofon adi (varsayilan: default)
+  --fps 15              Cikis FPS (varsayilan: 15)
+  --crf 23              x264 kalite faktoru (varsayilan: 23, dusuk = yuksek kalite)
+  --bitrate 1200k       Sabit video bitrate (--crf yerine kullanilir)
+  --duration <saniye>   Otomatik durdurma suresi
+  --out <dosya.mp4>     Yerel cikis yolu (varsayilan: recordings/rec_YYYYMMDD_HHMMSS.mp4)
+  --name <dosya.mp4>    ESP32-CAM SD karttaki dosya adi (varsayilan: yerel dosya adi)
+  --port 80             ESP32-CAM HTTP kontrol portu (varsayilan: 80)
+  --stream-port 81      MJPEG stream portu (varsayilan: port + 1)
+  --no-upload           SD karta yukleme yapma, sadece yerel kaydet
+  --delete-local        SD yukleme basariliysa yerel kopyayi sil`)
+}
+
+function listMicrophones() {
+  const wp = spawnSync('wpctl', ['status'], { encoding: 'utf8' })
+  if (!wp.error && wp.status === 0) {
+    const lines = wp.stdout.split('\n')
+    const audioStart = lines.findIndex((l) => l.trim() === 'Audio')
+    const videoStart = lines.findIndex((l, idx) => idx > audioStart && l.trim() === 'Video')
+    const section = audioStart !== -1
+      ? lines.slice(audioStart, videoStart !== -1 ? videoStart : undefined).join('\n')
+      : wp.stdout
+    console.log(section)
+    process.exit(0)
+  }
+  const pa = spawnSync('pactl', ['list', 'short', 'sources'], { stdio: 'inherit' })
+  if (!pa.error) process.exit(pa.status ?? 0)
+  const al = spawnSync('arecord', ['-l'], { stdio: 'inherit' })
+  if (!al.error) process.exit(al.status ?? 0)
+  console.error('wpctl / pactl / arecord bulunamadi.')
+  process.exit(1)
+}
+
+async function main() {
+  let opts
+  try {
+    opts = parseRecordArgs(process.argv.slice(2))
+  } catch (err) {
+    console.error(`Hata: ${err.message}\n`)
+    printUsage()
+    process.exit(1)
+  }
+
+  if (opts.help) {
+    printUsage()
+    process.exit(0)
+  }
+
+  if (opts.listMics) {
+    listMicrophones()
+  }
+
+  mkdirSync(dirname(opts.outPath), { recursive: true })
+
+  const videoUrl = `http://${opts.ip}:${opts.streamPort}/stream`
+  const audioDesc = opts.mic === 'pc'
+    ? `Bilgisayar / Bluetooth mikrofonu (pulse:${opts.micDevice})`
+    : opts.mic === 'esp32'
+      ? `ESP32-CAM analog ses (http://${opts.ip}:${opts.port}/audio)`
+      : 'Sessiz (anullsrc)'
+
+  console.log(`Video kaynagi : ${videoUrl}`)
+  console.log(`Ses kaynagi   : ${audioDesc}`)
+  console.log(`Yerel dosya   : ${opts.outPath}`)
+  if (opts.upload) {
+    console.log(`SD kart hedef : /sdcard/recordings/${opts.remoteName}`)
+  } else {
+    console.log('SD kart hedef : Kapali (--no-upload)')
+  }
+  console.log('Kaydi durdurmak ve MP4 dosyasini kapatmak icin Ctrl+C basin...\n')
+
+  const ffmpegArgs = buildFfmpegArgs(opts)
+  const child = spawn('ffmpeg', ffmpegArgs, { stdio: ['pipe', 'inherit', 'inherit'] })
+
+  let stopRequested = false
+  let forceKilled = false
+
+  const handleStopSignal = () => {
+    if (!stopRequested) {
+      stopRequested = true
+      console.log('\nKayit durduruluyor, MP4 basligi kapatiliyor...')
+      try {
+        child.stdin.write('q\n')
+      } catch {
+        child.kill('SIGINT')
+      }
+    } else if (!forceKilled) {
+      forceKilled = true
+      console.log('\nZorla sonlandiriliyor (SD yukleme iptal edildi)...')
+      child.kill('SIGKILL')
+    }
+  }
+
+  process.on('SIGINT', handleStopSignal)
+  process.on('SIGTERM', handleStopSignal)
+
+  let exitCode = 1
+  try {
+    exitCode = await new Promise((resolvePromise, rejectPromise) => {
+      child.on('error', rejectPromise)
+      child.on('exit', (code) => resolvePromise(code ?? 1))
+    })
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      console.error('ffmpeg bulunamadi! Kurulum: sudo apt install ffmpeg')
+    } else {
+      console.error('ffmpeg baslatma hatasi:', err.message)
+    }
+    process.exit(1)
+  } finally {
+    process.off('SIGINT', handleStopSignal)
+    process.off('SIGTERM', handleStopSignal)
+  }
+
+  if (forceKilled) {
+    process.exit(130)
+  }
+
+  if (exitCode !== 0) {
+    console.error(`\nffmpeg hata koduyla cikti (${exitCode}). SD yukleme yapilmadi.`)
+    process.exit(exitCode)
+  }
+
+  if (!existsSync(opts.outPath) || statSync(opts.outPath).size === 0) {
+    console.error('\nCikis MP4 dosyasi olusmadi veya bos. SD yukleme yapilmadi.')
+    process.exit(1)
+  }
+
+  const sizeMb = (statSync(opts.outPath).size / (1024 * 1024)).toFixed(2)
+  console.log(`\nBirlesik MP4 hazir: ${opts.outPath} (${sizeMb} MB)`)
+
+  if (!opts.upload) {
+    process.exit(0)
+  }
+
+  try {
+    const res = await uploadFileToSd({
+      filePath: opts.outPath,
+      ip: opts.ip,
+      port: opts.port,
+      remoteName: opts.remoteName,
+      onProgress: ({ sent, total }) => {
+        const pct = Math.min(100, Math.round((sent / total) * 100))
+        const sentMb = (sent / (1024 * 1024)).toFixed(2)
+        const totalMb = (total / (1024 * 1024)).toFixed(2)
+        process.stdout.write(`\rESP32-CAM SD karta yukleniyor: ${pct}% (${sentMb} / ${totalMb} MB)`)
+      },
+    })
+    process.stdout.write('\n')
+
+    const hostPort = opts.port === 80 ? opts.ip : `${opts.ip}:${opts.port}`
+    console.log(`SD karta kaydedildi: /sdcard/recordings/${res.name} (${(res.size / (1024 * 1024)).toFixed(2)} MB)`)
+    console.log(`Indir / izle       : http://${hostPort}/sd/${encodeURIComponent(res.name)}`)
+
+    if (opts.deleteLocal) {
+      unlinkSync(opts.outPath)
+      console.log(`Yerel kopya silindi: ${opts.outPath}`)
+    }
+  } catch (err) {
+    process.stdout.write('\n')
+    console.error(`Hata: ${err.message}`)
+    console.error(`Yerel kaydiniz korundu: ${opts.outPath}`)
+    process.exit(1)
+  }
+}
+
+main()

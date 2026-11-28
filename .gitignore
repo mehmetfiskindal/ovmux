@@ -13,6 +13,9 @@ esp32cam-target/sdkconfig.old
 # GeaStack compiler generated C++ files
 esp32cam-target/main/generated/
 
+# Local MP4 recordings
+recordings/
+
 # Editor / OS files
 .vscode/
 .idea/

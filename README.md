@@ -18,6 +18,7 @@ A headless **AI-Thinker ESP32-CAM (ESP-32S)** WiFi video and audio streaming fir
   - Reads WiFi credentials and runtime settings from `/sdcard/config.json` on boot (falls back to `ESP32CAM-GEA` SoftAP at `192.168.4.1`).
   - Records `.mjpeg` video, `.wav` audio, and `.jpg` snapshots under `/sdcard/recordings/`.
   - Keeps `GPIO 4` (Flash LED) and `GPIO 12/13` free by using 1-bit SDMMC mode.
+- **Combined Bluetooth-Mic MP4 Recording & SD Auto-Upload (`npm run record`)**: Muxes the ESP32-CAM video stream with a PC/Bluetooth headset microphone into a single synchronized `.mp4` (H.264 + AAC, `faststart`) and automatically uploads it over WiFi to the ESP32-CAM MicroSD card (`/sdcard/recordings/`).
 - **RTMP Live Streaming Bridge (`npm run relay`)**: Since the classic ESP32 lacks a hardware H.264 encoder, the included FFmpeg bridge transcodes the ESP32-CAM MJPEG stream + audio (from either a PC/Bluetooth microphone or the ESP32 3.5mm input) into H.264 + AAC and pushes directly to YouTube, Twitch, Kick, Facebook Live, or any custom RTMP server.
 - **Optional 3.5mm Analog Audio Input**: Uses ESP32 **ADC1 continuous DMA** (`ADC1_CHANNEL_5` / `GPIO 33`, which does not conflict with WiFi) for 16 kHz 16-bit mono PCM/WAV audio (`/audio`) with software DC-offset removal.
 
@@ -103,6 +104,26 @@ Copy [`sdcard-template/config.json`](sdcard-template/config.json) to the root of
 
 If WiFi connection fails or no credentials are provided, the board starts a fallback SoftAP named **`ESP32CAM-GEA`** at `http://192.168.4.1/`.
 
+## Combined MP4 Recording with Bluetooth Mic & Auto SD Upload
+
+Combine the ESP32-CAM video stream and your PC/Bluetooth headset microphone into a single `.mp4` file and automatically upload it to the ESP32-CAM's MicroSD card:
+
+```bash
+# 1. List available PC / Bluetooth microphones (default marked with '*')
+npm run record -- --list-mics
+
+# 2. Start recording — press Ctrl+C to finalize MP4 and upload to ESP32-CAM SD card
+npm run record -- --ip 192.168.1.50
+
+# Timed recording (seconds) with auto SD upload:
+npm run record -- --ip 192.168.1.50 --duration 60
+
+# Pin a specific Bluetooth mic and remove local copy after verified SD upload:
+npm run record -- --ip 192.168.1.50 --mic-device bluez_input.XX:XX:XX:XX:XX:XX --delete-local
+```
+
+> Local copies are kept under `recordings/` by default (pass `--no-upload` for PC-only recording).
+
 ## Live Streaming to YouTube / Twitch / Kick (RTMP)
 
 Once the ESP32-CAM connects to WiFi, find its IP address from `npm run monitor` (e.g., `192.168.1.50`):
@@ -141,7 +162,8 @@ Once the ESP32-CAM connects to WiFi, find its IP address from `npm run monitor` 
 | `/api/record/stop` | `POST` | Stop recording and finalize WAV header |
 | `/api/flash?on=1` | `POST` | Toggle Flash LED (`on=1` / `on=0`) |
 | `/api/files` | `GET` | JSON list of SD recordings (`?remount=1` remounts card) |
-| `/sd/<filename>` | `GET` | Download a recorded file from MicroSD |
+| `/api/sd/upload?name=<filename>` | `POST` | Stream-upload a muxed `.mp4` (or file) to `/sdcard/recordings/` |
+| `/sd/<filename>` | `GET` | Download / play a recorded file from MicroSD |
 
 ## Troubleshooting
 
