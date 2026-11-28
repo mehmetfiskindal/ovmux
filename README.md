@@ -114,6 +114,8 @@ If WiFi connection fails or no credentials are provided, the board starts a fall
 
 ## Combined MP4 Recording with Bluetooth Mic & Auto SD Upload
 
+![ESP32-CAM + Bluetooth Mic Setup Cheatsheet](docs/esp32cam-bluetooth-cheatsheet.png)
+
 Combine the ESP32-CAM live video stream (`:81/stream`) and your PC/Bluetooth headset microphone into a single synchronized `.mp4` (`H.264 + AAC`, `faststart`) file and automatically stream-upload it over WiFi to the ESP32-CAM's MicroSD card (`/sdcard/recordings/`):
 
 ```bash

@@ -80,6 +80,8 @@ npm run run -- --ssid "WIFI_AG_ADINIZ" --pass "WIFI_SIFRENIZ"
 
 ## 5. Bluetooth Mikrofonla Birleşik MP4 Kaydı (SD Karta Otomatik Yazma)
 
+![OvMux — ESP32-CAM + Bluetooth Mikrofon Kurulum Şeması](docs/esp32cam-bluetooth-cheatsheet.png)
+
 ```bash
 # 1. Bağlı PC / Bluetooth mikrofonlarını listele (varsayılan '*' ile gösterilir)
 npm run record -- --list-mics

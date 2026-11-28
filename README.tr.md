@@ -115,6 +115,8 @@ WiFi bağlanamazsa cihaz otomatik olarak **`OvMux-CAM`** (`http://192.168.4.1/`)
 
 ## Bluetooth Mikrofonla Birleşik MP4 Kaydı ve SD Karta Yazma
 
+![ESP32-CAM + Bluetooth Mikrofon Kurulum Şeması](docs/esp32cam-bluetooth-cheatsheet.png)
+
 ESP32-CAM görüntüsüyle (`:81/stream`) bilgisayara bağlı Bluetooth kulaklığın (örn. Nokia TWS-521) mikrofonunu tek bir senkron `.mp4` (`H.264 + AAC`, `faststart`) dosyasında birleştirip WiFi üzerinden otomatik olarak ESP32-CAM'deki MicroSD karta (`/sdcard/recordings/`) yazmak için:
 
 ```bash
