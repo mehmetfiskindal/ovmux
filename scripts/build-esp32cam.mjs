@@ -1,8 +1,20 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
+
+function detectDefaultSerialPort() {
+  if (process.platform !== 'linux') return ''
+  try {
+    const devs = readdirSync('/dev')
+      .filter((name) => /^tty(USB|ACM)\d+$/.test(name))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    return devs.length > 0 ? `/dev/${devs[0]}` : ''
+  } catch {
+    return ''
+  }
+}
 
 const rootDir = resolve(import.meta.dirname, '..')
 const targetDir = resolve(rootDir, 'esp32cam-target')
@@ -35,6 +47,15 @@ for (let i = 0; i < rawArgs.length; i++) {
   } else {
     passthrough.push(arg)
   }
+}
+
+if (
+  !serialPort &&
+  (action === 'monitor' || action === 'flash' || action === 'run') &&
+  !passthrough.includes('-p') &&
+  !passthrough.includes('--port')
+) {
+  serialPort = detectDefaultSerialPort()
 }
 
 // Preserve cached WiFi credentials and API token across sdkconfig / set-target fullclean rebuilds
