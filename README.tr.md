@@ -6,7 +6,7 @@
 
 [English](README.md) | [Türkçe](README.tr.md) | [Hızlı Başvuru (Cheatsheet)](CHEATSHEET.md)
 
-Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaStack Embedded** (`geatsc`) ve **ESP-IDF** tabanlı WiFi canlı video & ses yayın yazılımı. Yüksek FPS MJPEG canlı akış, opsiyonel 3.5mm analog ses yakalama, MicroSD kayıt, dahili web kontrol paneli ve **YouTube Live / Twitch / Kick / Facebook Live** için Node.js + FFmpeg RTMP yayın köprüsü içerir.
+Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaStack Embedded** (`geatsc`) ve **ESP-IDF** tabanlı WiFi canlı video & ses yayın yazılımı. Yüksek FPS MJPEG canlı akış, opsiyonel 3.5mm analog ses yakalama, MicroSD kayıt, Bluetooth kulaklık mikrofonuyla birleşik `.mp4` kaydedip otomatik SD karta yükleme (`npm run record`), dahili web kontrol paneli ve **YouTube Live / Twitch / Kick / Facebook Live** için Node.js + FFmpeg RTMP yayın köprüsü içerir.
 
 ![ESP32-CAM Bağlantı ve Hızlı Başvuru Şeması](docs/esp32cam-cheatsheet.png)
 
@@ -16,7 +16,7 @@ Ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaSt
 - **Dahili Web Kontrol Paneli (`/`)**: Canlı önizleme, anlık çözünürlük/JPEG kalite ayarı, flaş LED kontrolü, MicroSD kayıt başlat/durdur ve kayıtlı dosyaları listeleme/indirme.
 - **MicroSD Kart (1-bit SDMMC)**:
   - Açılışta `/sdcard/config.json` dosyasından WiFi SSID/şifre ve çalışma ayarlarını okur (bulamazsa `192.168.4.1` adresinde `ESP32CAM-GEA` SoftAP açar).
-  - `/sdcard/recordings/` altına `.mjpeg` video, `.wav` ses ve `.jpg` fotoğraf kaydeder.
+  - `/sdcard/recordings/` altına `.mjpeg` video, `.wav` ses, `.jpg` fotoğraf ve `npm run record` ile yüklenen birleşik `.mp4` kayıtlarını saklar.
   - 1-bit SDMMC modu sayesinde `GPIO 4` (Flaş LED) ve `GPIO 12/13` pinleri boşta kalır.
 - **Bluetooth Mikrofonlu Sesli MP4 Kaydı & Otomatik SD Karta Yazma (`npm run record`)**: Bilgisayara bağlı Bluetooth kulaklık mikrofonu ile ESP32-CAM görüntüsünü gerçek zamanlı tek bir `.mp4` (H.264 + AAC) dosyasında birleştirir ve kayıt bitince WiFi üzerinden otomatik olarak ESP32-CAM'in MicroSD kartına (`/sdcard/recordings/`) yükler.
 - **Popüler Platformlara RTMP Canlı Yayın (`npm run relay`)**: Klasik ESP32'de donanımsal H.264 kodlayıcı bulunmadığından, dahili FFmpeg köprüsü ESP32-CAM MJPEG akışını + sesi (PC/Bluetooth mikrofon veya ESP32 3.5mm girişi) gerçek zamanlı H.264 + AAC'ye çevirip doğrudan YouTube, Twitch, Kick, Facebook Live veya özel RTMP sunucularına gönderir.
@@ -48,13 +48,13 @@ Klasik ESP32'de **WiFi açıkken ADC2 pinleri çalışmaz**; bu yüzden ses giri
 
 </details>
 
-> **Not:** Varsayılan olarak dahili analog ADC ses pasiftir (`ESP32CAM_ENABLE_ANALOG_AUDIO` tanımlı değildir); böylece I2S0 tamamen kameraya ayrılır. RTMP yayınında `--mic pc` (bilgisayar/Bluetooth kulaklık mikrofonu) kullanılması önerilir.
+> **Not:** Varsayılan olarak dahili analog ADC ses pasiftir (`ESP32CAM_ENABLE_ANALOG_AUDIO` tanımlı değildir); böylece I2S0 tamamen kameraya ayrılır. Hem `npm run record` (birleşik `.mp4` → MicroSD) hem de `npm run relay` (RTMP canlı yayın) için `--mic pc` (bilgisayar/Bluetooth kulaklık mikrofonu) kullanılması önerilir.
 
 ## Gereksinimler
 
 - **Node.js** 20+ ve **npm**
 - **ESP-IDF** (v5.x / v6.x) ve ayarlı `IDF_PATH` ortam değişkeni
-- **FFmpeg** (yalnızca `npm run relay` RTMP köprüsü için): `sudo apt install ffmpeg`
+- **FFmpeg** (`npm run record` MP4 birleştirme ve `npm run relay` RTMP yayını için gereklidir): `sudo apt install ffmpeg`
 - **USB-UART Adaptörü** (FTDI / CP2102 / ESP32-CAM-MB)
 
 ## Kurulum ve Derleme
@@ -107,13 +107,13 @@ WiFi bağlanamazsa cihaz otomatik olarak **`ESP32CAM-GEA`** (`http://192.168.4.1
 
 ## Bluetooth Mikrofonla Birleşik MP4 Kaydı ve SD Karta Yazma
 
-ESP32-CAM görüntüsüyle bilgisayara bağlı Bluetooth kulaklığın (örn. Nokia TWS-521) mikrofonunu tek bir senkron `.mp4` dosyasında birleştirip otomatik olarak ESP32-CAM'deki MicroSD karta yazmak için:
+ESP32-CAM görüntüsüyle (`:81/stream`) bilgisayara bağlı Bluetooth kulaklığın (örn. Nokia TWS-521) mikrofonunu tek bir senkron `.mp4` (`H.264 + AAC`, `faststart`) dosyasında birleştirip WiFi üzerinden otomatik olarak ESP32-CAM'deki MicroSD karta (`/sdcard/recordings/`) yazmak için:
 
 ```bash
 # 1. Bağlı mikrofonları kontrol et (varsayılan mikrofon '*' ile gösterilir)
 npm run record -- --list-mics
 
-# 2. Kaydı başlat — durdurup SD karta yüklemek için Ctrl+C basın
+# 2. Kaydı başlat — MP4 başlığını düzgün kapatıp SD karta yüklemek için Ctrl+C basın
 npm run record -- --ip 192.168.1.50
 
 # Belirli süre (sn) kaydet ve otomatik SD karta yaz:
@@ -121,9 +121,12 @@ npm run record -- --ip 192.168.1.50 --duration 60
 
 # Belirli bir Bluetooth mikrofonunu seç / SD'ye yazıldıktan sonra PC kopyasını sil:
 npm run record -- --ip 192.168.1.50 --mic-device bluez_input.XX:XX:XX:XX:XX:XX --delete-local
+
+# Yalnızca bilgisayara kaydet (SD karta yükleme):
+npm run record -- --ip 192.168.1.50 --no-upload
 ```
 
-> Yerel yedekler varsayılan olarak `recordings/` klasöründe saklanır (`--no-upload` ile yalnızca PC'ye kaydedilebilir).
+> Yerel yedekler varsayılan olarak `recordings/` klasöründe saklanır ve yükleme hatasında (`--delete-local` verilmiş olsa bile) asla silinmez. Bluetooth kulaklık mikrofonunun aktif olması için sistem ses ayarlarında kulaklık profilinin **Hands-Free (`HFP`/`HSP`)** seçili olduğundan emin olun.
 
 ## YouTube / Twitch / Kick Canlı Yayın (RTMP)
 
@@ -171,6 +174,7 @@ Cihaz WiFi'ye bağlandıktan sonra `npm run monitor` çıktısından IP adresini
 - **`Failed to connect` (Flash):** `IO0`–`GND` bağlı olduğundan emin olun, `RST` tuşuna basın ve `TXD`/`RXD` kablolarının ters olmadığını kontrol edin.
 - **Kart sürekli reset atıyor (Brownout):** USB-UART 5V çıkışı WiFi başlangıcında yetersiz kalabilir; daha kaliteli USB kablosu/portu veya harici 5V besleme kullanın.
 - **MicroSD görünmüyor:** Kartın **FAT32** formatlı olduğundan emin olun (exFAT desteklenmez).
+- **Bluetooth kulaklık mikrofonundan ses gelmiyor:** Sistem ses ayarlarında kulaklık profilini `A2DP` (sadece dinleme) yerine **Hands-Free (`HFP`/`HSP`)** yapın ve `npm run record -- --list-mics` ile aktif mikrofonu doğrulayın.
 
 ## Lisans
 
