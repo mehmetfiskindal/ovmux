@@ -16,8 +16,13 @@ coverage/
 *.elf
 *.map
 
-# ESP-IDF target & generated C++ files
-esp32cam-target/
+# ESP-IDF build, managed components & generated C++ files
+esp32cam-target/build/
+esp32cam-target/managed_components/
+esp32cam-target/sdkconfig
+esp32cam-target/sdkconfig.old
+esp32cam-target/dependencies.lock
+esp32cam-target/main/generated/
 native/esp32cam_web_ui.h
 
 # Local media / recordings
