@@ -6,7 +6,6 @@ build/
 dist/
 coverage/
 *.tsbuildinfo
-esp32cam-target/build/
 
 # Compiled binaries / C++ local test outputs
 *.o
@@ -17,13 +16,8 @@ esp32cam-target/build/
 *.elf
 *.map
 
-# ESP-IDF generated & managed files
-esp32cam-target/managed_components/
-esp32cam-target/sdkconfig
-esp32cam-target/sdkconfig.old
-
-# Generated C++ files (GeaStack compiler & Web UI builder)
-esp32cam-target/main/generated/
+# ESP-IDF target & generated C++ files
+esp32cam-target/
 native/esp32cam_web_ui.h
 
 # Local media / recordings
