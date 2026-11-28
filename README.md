@@ -175,6 +175,13 @@ Once the ESP32-CAM connects to WiFi, find its IP address from `npm run monitor` 
 - **MicroSD not detected:** Ensure the card is formatted as **FAT32** (exFAT is not supported).
 - **Bluetooth headset mic not capturing audio:** Switch the headset audio profile from `A2DP` (playback only) to **Hands-Free (`HFP`/`HSP`)** in your OS sound settings, then verify with `npm run record -- --list-mics`.
 
+## Legal Notice & Disclaimer
+
+- **Privacy & Recording Consent:** Recording or streaming video and audio is subject to local privacy, data protection, and telecommunications laws (such as **GDPR**, **KVKK**, and wiretapping/consent statutes in your jurisdiction). You are solely responsible for informing individuals and obtaining any legally required consent before recording or broadcasting. Do **not** use this project for covert, unauthorized, or unlawful surveillance.
+- **Network Security:** The built-in HTTP server (`/`, `:81/stream`, `/audio`, `/api/*`, `/sd/*`) runs unencrypted without authentication and is intended **only for trusted local networks (LAN)**. Do not expose the device directly to the public internet without a VPN or an authenticated TLS reverse proxy.
+- **Third-Party Platforms & Copyright:** When streaming via `npm run relay` to YouTube, Twitch, Kick, Facebook Live, or custom servers, you must comply with each platform's Terms of Service and applicable copyright laws. All third-party product and platform names belong to their respective owners.
+- **Hardware Safety & No Warranty:** Custom wiring (such as 5V power supply or the optional 3.5mm analog bias circuit) is performed at your own risk. Per **GPL-3.0**, this software is provided **"AS IS"**, without warranty of any kind; the author and contributors accept no liability for hardware damage, data loss, or misuse.
+
 ## License
 
 This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.

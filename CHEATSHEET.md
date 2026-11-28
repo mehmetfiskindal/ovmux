@@ -153,3 +153,7 @@ FAT32 formatlı kartın ana dizinine kaydedin:
 - **Kart sürekli reset atıyor (Brownout):** USB-UART 5V çıkışı zayıf olabilir; kaliteli USB portu veya harici 5V besleme kullanın.
 - **SD kart görünmüyor:** Kart **FAT32** formatlı olmalı (exFAT desteklenmez).
 - **Ses gelmiyor / çok kısık:** `config.json` içindeki `"audioGain"` değerini `4`–`6` yapın ve `1.65V` bias noktasını multimetreyle ölçün.
+
+---
+
+> **Yasal Uyarı:** Görüntü ve ses kaydı/yayını KVKK, TCK ve yerel gizlilik yasalarına tabidir; izinsiz veya gizli kayıt için kullanmayın. Cihaz yalnızca güvenilir yerel ağ (LAN) için tasarlanmıştır. Ayrıntılar için [README.tr.md — Yasal Bilgilendirme](README.tr.md#yasal-bilgilendirme-ve-sorumluluk-reddi) bölümüne bakın.
