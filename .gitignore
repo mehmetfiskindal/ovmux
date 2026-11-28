@@ -20,3 +20,4 @@ esp32cam-target/main/generated/
 *.log
 .env
 .env.*
+docs/superpowers

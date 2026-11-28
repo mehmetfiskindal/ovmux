@@ -1,4 +1,5 @@
 #include "esp32cam_hal.h"
+#include "esp32cam_sd_upload.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -27,6 +28,7 @@ sdmmc_card_t* s_card = nullptr;
 SemaphoreHandle_t s_recMutex = nullptr;
 
 bool s_recording = false;
+bool s_uploadActive = false;
 FILE* s_videoFile = nullptr;
 FILE* s_audioFile = nullptr;
 uint32_t s_audioDataBytes = 0;
@@ -106,6 +108,11 @@ bool remountSdCard() {
   }
 
   xSemaphoreTake(s_recMutex, portMAX_DELAY);
+  if (s_uploadActive) {
+    xSemaphoreGive(s_recMutex);
+    ESP_LOGW(TAG, "SD yukleme aktif, remount atlandi");
+    return false;
+  }
   if (s_card != nullptr) {
     esp_vfs_fat_sdcard_unmount(MOUNT_POINT, s_card);
     s_card = nullptr;
@@ -163,6 +170,11 @@ bool startRecording() {
   if (s_recMutex == nullptr) return false;
 
   xSemaphoreTake(s_recMutex, portMAX_DELAY);
+  if (s_uploadActive) {
+    xSemaphoreGive(s_recMutex);
+    ESP_LOGW(TAG, "SD yukleme aktif, kayit baslatilamadi");
+    return false;
+  }
   if (s_recording) {
     xSemaphoreGive(s_recMutex);
     return true;
@@ -305,6 +317,76 @@ std::string listRecordingsJson(bool allowRemount) {
   closedir(dir);
   out += "]";
   return out;
+}
+
+SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHandle) {
+  outHandle = {};
+  if (!isValidUploadFilename(filename)) {
+    return SdUploadStatus::InvalidName;
+  }
+  if (s_recMutex == nullptr) {
+    s_recMutex = xSemaphoreCreateMutex();
+  }
+  if (!s_sdMounted && !remountSdCard()) {
+    return SdUploadStatus::SdNotReady;
+  }
+
+  xSemaphoreTake(s_recMutex, portMAX_DELAY);
+  if (s_recording || s_uploadActive) {
+    xSemaphoreGive(s_recMutex);
+    return SdUploadStatus::Busy;
+  }
+  s_uploadActive = true;
+  xSemaphoreGive(s_recMutex);
+
+  ensureRecordingsDir();
+  outHandle.tempPath = std::string(RECORDINGS_DIR) + "/.tmp_" + filename;
+  outHandle.finalPath = std::string(RECORDINGS_DIR) + "/" + filename;
+
+  outHandle.file = std::fopen(outHandle.tempPath.c_str(), "wb");
+  if (!outHandle.file) {
+    ESP_LOGE(TAG, "Gecici upload dosyasi acilamadi: %s", outHandle.tempPath.c_str());
+    xSemaphoreTake(s_recMutex, portMAX_DELAY);
+    s_uploadActive = false;
+    xSemaphoreGive(s_recMutex);
+    outHandle = {};
+    return SdUploadStatus::IoError;
+  }
+
+  std::setvbuf(outHandle.file, nullptr, _IOFBF, 8192);
+  return SdUploadStatus::Ok;
+}
+
+bool finishSdUpload(SdUploadHandle& handle, bool commit) {
+  bool ok = false;
+  if (handle.file != nullptr) {
+    const bool flushOk = commit ? (std::fflush(handle.file) == 0) : true;
+    const bool closeOk = (std::fclose(handle.file) == 0);
+    handle.file = nullptr;
+
+    if (commit && flushOk && closeOk) {
+      std::remove(handle.finalPath.c_str());
+      if (std::rename(handle.tempPath.c_str(), handle.finalPath.c_str()) == 0) {
+        ok = true;
+      } else {
+        ESP_LOGE(TAG, "Upload dosyasi yeniden adlandirilamadi: %s -> %s",
+                 handle.tempPath.c_str(), handle.finalPath.c_str());
+        std::remove(handle.tempPath.c_str());
+      }
+    } else {
+      std::remove(handle.tempPath.c_str());
+    }
+  } else if (!handle.tempPath.empty()) {
+    std::remove(handle.tempPath.c_str());
+  }
+
+  if (s_recMutex != nullptr) {
+    xSemaphoreTake(s_recMutex, portMAX_DELAY);
+    s_uploadActive = false;
+    xSemaphoreGive(s_recMutex);
+  }
+  handle = {};
+  return ok;
 }
 
 }  // namespace esp32cam

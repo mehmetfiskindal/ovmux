@@ -1,9 +1,11 @@
 #include "esp32cam_hal.h"
+#include "esp32cam_sd_upload.h"
 
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 #include "esp_camera.h"
 #include "esp_event.h"
@@ -195,8 +197,10 @@ constexpr const char* INDEX_HTML = R"HTML(<!doctype html>
   </section>
 
   <section class="card" aria-label="Platform Yayini">
-    <h2 class="card-title">Platform Yayini (YouTube / Twitch / Kick RTMP)</h2>
-    <p class="muted">Bilgisayarinizda proje klasorunde su komutu calistirin:</p>
+    <h2 class="card-title">Bluetooth Mikrofonlu MP4 Kayit &amp; Platform Yayini</h2>
+    <p class="muted">Sesli MP4 kaydedip otomatik SD karta yazmak icin:</p>
+    <code id="recCmd">npm run record -- --ip ...</code>
+    <p class="muted" style="margin-top:12px">YouTube / Twitch / Kick canli yayini icin:</p>
     <code id="rtmpCmd">npm run relay -- --ip ... --mic pc --platform youtube --key YAYIN_ANAHTARI</code>
   </section>
 
@@ -242,6 +246,8 @@ async function refreshStatus(){
     `<span class="chip ${s.recording?'hi-red':''}">Kayit<b>${s.recording?'AKTIF':'KAPALI'}</b></span>` +
     `<span class="chip">Izleyici<b>${s.streamClients}</b></span>` +
     `<span class="chip">Heap<b>${s.freeHeap} B</b></span>`;
+  document.getElementById('recCmd').textContent =
+    `npm run record -- --ip ${s.ip}`;
   document.getElementById('rtmpCmd').textContent =
     `npm run relay -- --ip ${s.ip} --mic pc --platform youtube --key YAYIN_ANAHTARI`;
 }
@@ -518,7 +524,8 @@ esp_err_t handleSdDownload(httpd_req_t* req) {
     return ESP_FAIL;
   }
 
-  httpd_resp_set_type(req, "application/octet-stream");
+  httpd_resp_set_type(req, mimeTypeForRecording(name));
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
   char buf[2048];
   size_t n = 0;
   while ((n = std::fread(buf, 1, sizeof(buf), f)) > 0) {
@@ -529,6 +536,115 @@ esp_err_t handleSdDownload(httpd_req_t* req) {
   }
   std::fclose(f);
   return httpd_resp_send_chunk(req, nullptr, 0);
+}
+
+esp_err_t sendJsonStatus(httpd_req_t* req, const char* status, const char* body) {
+  httpd_resp_set_status(req, status);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t handleSdUpload(httpd_req_t* req) {
+  char query[160] = {};
+  char nameVal[96] = {};
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+      httpd_query_key_value(query, "name", nameVal, sizeof(nameVal)) != ESP_OK) {
+    return sendJsonStatus(req, "400 Bad Request",
+                          "{\"ok\":false,\"error\":\"name parametresi eksik\"}");
+  }
+
+  const std::string name(nameVal);
+  if (!isValidUploadFilename(name)) {
+    return sendJsonStatus(req, "400 Bad Request",
+                          "{\"ok\":false,\"error\":\"Gecersiz dosya adi\"}");
+  }
+  if (req->content_len == 0) {
+    return sendJsonStatus(req, "400 Bad Request",
+                          "{\"ok\":false,\"error\":\"Bos dosya veya Content-Length eksik\"}");
+  }
+
+  SdUploadHandle handle;
+  const SdUploadStatus st = beginSdUpload(name, handle);
+  if (st != SdUploadStatus::Ok) {
+    switch (st) {
+      case SdUploadStatus::InvalidName:
+        return sendJsonStatus(req, "400 Bad Request",
+                              "{\"ok\":false,\"error\":\"Gecersiz dosya adi\"}");
+      case SdUploadStatus::Busy:
+        return sendJsonStatus(req, "409 Conflict",
+                              "{\"ok\":false,\"error\":\"SD kart mesgul (kayit veya yukleme aktif)\"}");
+      case SdUploadStatus::SdNotReady:
+        return sendJsonStatus(req, "503 Service Unavailable",
+                              "{\"ok\":false,\"error\":\"MicroSD kart hazir degil\"}");
+      default:
+        return sendJsonStatus(req, "500 Internal Server Error",
+                              "{\"ok\":false,\"error\":\"Gecici dosya acilamadi\"}");
+    }
+  }
+
+  constexpr size_t CHUNK_SIZE = 4096;
+  std::unique_ptr<char[]> buf(new (std::nothrow) char[CHUNK_SIZE]);
+  if (!buf) {
+    finishSdUpload(handle, false);
+    return sendJsonStatus(req, "500 Internal Server Error",
+                          "{\"ok\":false,\"error\":\"Yetersiz bellek\"}");
+  }
+
+  const bool boostWifi = (!s_isSoftAp && s_streamClients.load() == 0);
+  if (boostWifi) {
+    esp_wifi_set_ps(WIFI_PS_NONE);
+  }
+
+  size_t remaining = req->content_len;
+  size_t totalWritten = 0;
+  int timeouts = 0;
+  bool ok = true;
+
+  while (remaining > 0) {
+    const size_t toRead = remaining < CHUNK_SIZE ? remaining : CHUNK_SIZE;
+    const int received = httpd_req_recv(req, buf.get(), toRead);
+    if (received == HTTPD_SOCK_ERR_TIMEOUT) {
+      if (++timeouts <= 3) {
+        continue;
+      }
+      ESP_LOGE(TAG, "SD yukleme zaman asimi: %s", name.c_str());
+      ok = false;
+      break;
+    }
+    if (received <= 0) {
+      ESP_LOGW(TAG, "SD yukleme baglantisi kesildi: %s (kalan=%u)", name.c_str(),
+               static_cast<unsigned>(remaining));
+      ok = false;
+      break;
+    }
+    timeouts = 0;
+    const size_t written = std::fwrite(buf.get(), 1, static_cast<size_t>(received), handle.file);
+    if (written != static_cast<size_t>(received)) {
+      ESP_LOGE(TAG, "SD yazma hatasi: %s", name.c_str());
+      ok = false;
+      break;
+    }
+    remaining -= static_cast<size_t>(received);
+    totalWritten += static_cast<size_t>(received);
+  }
+
+  if (boostWifi && s_streamClients.load() == 0) {
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+  }
+
+  const bool committed = finishSdUpload(handle, ok && remaining == 0);
+  if (!committed) {
+    return sendJsonStatus(req, "500 Internal Server Error",
+                          "{\"ok\":false,\"error\":\"SD yazma veya aktarim tamamlanamadi\"}");
+  }
+
+  ESP_LOGI(TAG, "SD yukleme tamamlandi: %s (%u bytes)", name.c_str(),
+           static_cast<unsigned>(totalWritten));
+  char resp[192];
+  std::snprintf(resp, sizeof(resp), "{\"ok\":true,\"name\":\"%s\",\"size\":%u}", name.c_str(),
+                static_cast<unsigned>(totalWritten));
+  return sendJsonStatus(req, "200 OK", resp);
 }
 }  // namespace
 
@@ -615,9 +731,11 @@ bool startHttpServer(int port) {
   config.server_port = static_cast<uint16_t>(port);
   config.ctrl_port = 32768;
   config.core_id = 0;
+  config.stack_size = 6144;
   config.max_uri_handlers = 14;
   config.max_open_sockets = 5;
   config.lru_purge_enable = true;
+  config.recv_wait_timeout = 15;
   config.send_wait_timeout = 5;
   config.uri_match_fn = httpd_uri_match_wildcard;
 
@@ -637,6 +755,7 @@ bool startHttpServer(int port) {
       {"/api/record/stop", HTTP_POST, handleRecordStop, nullptr},
       {"/api/flash", HTTP_POST, handleFlash, nullptr},
       {"/api/files", HTTP_GET, handleFiles, nullptr},
+      {"/api/sd/upload", HTTP_POST, handleSdUpload, nullptr},
       {"/sd/*", HTTP_GET, handleSdDownload, nullptr},
   };
 

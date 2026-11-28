@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 namespace esp32cam {
@@ -101,6 +102,23 @@ bool isRecording();
 void feedVideoFrameToRecorder(const uint8_t* jpegData, size_t jpegLen);
 void feedAudioPcmToRecorder(const int16_t* samples, size_t count);
 std::string listRecordingsJson(bool allowRemount = false);
+
+enum class SdUploadStatus {
+  Ok,
+  InvalidName,
+  Busy,
+  SdNotReady,
+  IoError,
+};
+
+struct SdUploadHandle {
+  std::FILE* file = nullptr;
+  std::string tempPath;
+  std::string finalPath;
+};
+
+SdUploadStatus beginSdUpload(const std::string& filename, SdUploadHandle& outHandle);
+bool finishSdUpload(SdUploadHandle& handle, bool commit);
 
 // WiFi & HTTP Server
 bool connectWifi(const std::string& ssid,
