@@ -16,6 +16,7 @@ interface SdFileEntry {
 const TOKEN_STORAGE_KEY = 'ovmux_token'
 const streamPort = Number(location.port || 80) + 1
 let flashState = false
+let toastTimer = 0
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id)
@@ -23,6 +24,14 @@ function byId<T extends HTMLElement>(id: string): T {
     throw new Error(`Missing element #${id}`)
   }
   return el as T
+}
+
+function showToast(msg: string): void {
+  const el = byId<HTMLElement>('toast')
+  el.textContent = msg
+  el.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => el.classList.remove('show'), 2200)
 }
 
 function getToken(): string {
@@ -91,12 +100,13 @@ function clearToken(): void {
 function syncFlashBtn(): void {
   const btn = byId<HTMLButtonElement>('flashBtn')
   btn.setAttribute('aria-pressed', flashState ? 'true' : 'false')
-  btn.textContent = flashState ? 'Flas: Acik' : 'Flas: Kapali'
+  btn.textContent = flashState ? 'Flaş: Açık' : 'Flaş: Kapalı'
 }
 
-async function post(url: string): Promise<void> {
+async function post(url: string, okMsg: string): Promise<void> {
   try {
     await apiFetch(url, { method: 'POST' })
+    showToast(okMsg)
     await refreshAll(false)
   } catch {}
 }
@@ -118,14 +128,53 @@ async function applyCam(): Promise<void> {
       `/api/camera?framesize=${encodeURIComponent(frameSize)}&quality=${encodeURIComponent(quality)}`,
       { method: 'POST' },
     )
+    showToast(`Kamera güncellendi (${frameSize})`)
   } catch {}
 }
 
 async function snapshot(): Promise<void> {
+  const shutter = byId<HTMLElement>('shutter')
+  shutter.classList.remove('flash')
+  void shutter.offsetWidth
+  shutter.classList.add('flash')
   try {
     await apiFetch('/capture?save=1')
+    showToast('Fotoğraf SD karta kaydedildi')
     await refreshAll(false)
   } catch {}
+}
+
+function toggleGrid(): void {
+  const btn = byId<HTMLButtonElement>('gridBtn')
+  const on = btn.getAttribute('aria-pressed') !== 'true'
+  btn.setAttribute('aria-pressed', String(on))
+  byId<HTMLElement>('guides').classList.toggle('visible', on)
+}
+
+function toggleMirror(): void {
+  const btn = byId<HTMLButtonElement>('mirrorBtn')
+  const on = btn.getAttribute('aria-pressed') !== 'true'
+  btn.setAttribute('aria-pressed', String(on))
+  byId<HTMLImageElement>('cam').classList.toggle('mirrored', on)
+}
+
+function toggleFullscreen(): void {
+  const stage = byId<HTMLElement>('stage')
+  if (!document.fullscreenElement) {
+    void stage.requestFullscreen().catch(() => {})
+  } else {
+    void document.exitFullscreen().catch(() => {})
+  }
+}
+
+async function copyCode(id: string): Promise<void> {
+  const text = byId<HTMLElement>(id).textContent || ''
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast('Komut kopyalandı')
+  } catch {
+    showToast('Kopyalanamadı')
+  }
 }
 
 function makeChip(label: string, value: string | number, cls = ''): HTMLSpanElement {
@@ -150,24 +199,30 @@ async function refreshStatus(): Promise<void> {
   flashState = Boolean(s.flashOn)
   syncFlashBtn()
 
+  const recording = Boolean(s.recording)
+  byId<HTMLButtonElement>('recStartBtn').disabled = recording
+  byId<HTMLButtonElement>('recStopBtn').disabled = !recording
+
   const badge = byId<HTMLElement>('liveBadge')
   const badgeTxt = byId<HTMLElement>('liveBadgeTxt')
-  if (s.recording) {
+  if (recording) {
     badge.className = 'badge rec'
-    badgeTxt.textContent = 'KAYIT AKTIF'
+    badgeTxt.textContent = 'Kayıt aktif'
+  } else if ((s.streamClients ?? 0) > 0) {
+    badge.className = 'badge live'
+    badgeTxt.textContent = 'Canlı'
   } else {
     badge.className = 'badge'
-    badgeTxt.textContent = (s.streamClients ?? 0) > 0 ? 'CANLI YAYIN' : 'HAZIR'
+    badgeTxt.textContent = 'Hazır'
   }
 
   const st = byId<HTMLElement>('st')
   st.textContent = ''
-  st.appendChild(makeChip('IP', s.ip || '', 'hi-blue'))
-  st.appendChild(makeChip('FPS', Number(s.fps || 0).toFixed(1), 'hi-blue'))
-  st.appendChild(makeChip('SD', s.sdMounted ? 'OK' : 'YOK', s.sdMounted ? 'hi-blue' : 'hi-red'))
-  st.appendChild(makeChip('Kayit', s.recording ? 'AKTIF' : 'KAPALI', s.recording ? 'hi-red' : ''))
-  st.appendChild(makeChip('Izleyici', s.streamClients ?? 0))
-  st.appendChild(makeChip('Heap', `${s.freeHeap ?? 0} B`))
+  st.appendChild(makeChip('IP', s.ip || '-', 'hi-blue'))
+  st.appendChild(makeChip('FPS', Number(s.fps || 0).toFixed(1)))
+  st.appendChild(makeChip('SD', s.sdMounted ? 'Hazır' : 'Yok', s.sdMounted ? '' : 'hi-red'))
+  st.appendChild(makeChip('İzleyici', s.streamClients ?? 0))
+  st.appendChild(makeChip('Heap', `${Math.round((s.freeHeap ?? 0) / 1024)} KB`))
 
   const ip = s.ip || '...'
   byId<HTMLElement>('recCmd').textContent = `npm run record -- --ip ${ip}`
@@ -184,12 +239,13 @@ async function refreshFiles(remount: boolean): Promise<void> {
     return
   }
 
+  byId<HTMLElement>('fileCount').textContent = String(files.length)
   const ul = byId<HTMLUListElement>('files')
   ul.textContent = ''
   if (!files.length) {
     const li = document.createElement('li')
     li.className = 'muted'
-    li.textContent = 'Kayit bulunamadi'
+    li.textContent = 'Kayıt bulunamadı'
     ul.appendChild(li)
     return
   }
@@ -215,17 +271,37 @@ async function refreshAll(remount: boolean): Promise<void> {
 }
 
 function bindEvents(): void {
-  byId<HTMLButtonElement>('recStartBtn').addEventListener('click', () => void post('/api/record/start'))
-  byId<HTMLButtonElement>('recStopBtn').addEventListener('click', () => void post('/api/record/stop'))
+  byId<HTMLButtonElement>('recStartBtn').addEventListener('click', () =>
+    void post('/api/record/start', 'SD kayıt başlatıldı'),
+  )
+  byId<HTMLButtonElement>('recStopBtn').addEventListener('click', () =>
+    void post('/api/record/stop', 'SD kayıt durduruldu'),
+  )
   byId<HTMLButtonElement>('flashBtn').addEventListener('click', () => void toggleFlash())
   byId<HTMLButtonElement>('snapBtn').addEventListener('click', () => void snapshot())
   byId<HTMLSelectElement>('res').addEventListener('change', () => void applyCam())
   byId<HTMLSelectElement>('qual').addEventListener('change', () => void applyCam())
-  byId<HTMLButtonElement>('refreshBtn').addEventListener('click', () => void refreshAll(true))
+  byId<HTMLButtonElement>('gridBtn').addEventListener('click', toggleGrid)
+  byId<HTMLButtonElement>('mirrorBtn').addEventListener('click', toggleMirror)
+  byId<HTMLButtonElement>('fullscreenBtn').addEventListener('click', toggleFullscreen)
+  byId<HTMLButtonElement>('refreshBtn').addEventListener('click', () => {
+    updateMediaSources()
+    void refreshAll(true)
+    showToast('Yenilendi')
+  })
+  byId<HTMLButtonElement>('copyRecBtn').addEventListener('click', () => void copyCode('recCmd'))
+  byId<HTMLButtonElement>('copyRtmpBtn').addEventListener('click', () => void copyCode('rtmpCmd'))
   byId<HTMLButtonElement>('saveTokenBtn').addEventListener('click', saveToken)
   byId<HTMLButtonElement>('clearTokenBtn').addEventListener('click', clearToken)
   byId<HTMLInputElement>('tokInput').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') saveToken()
+  })
+
+  document.addEventListener('fullscreenchange', () => {
+    const stage = byId<HTMLElement>('stage')
+    const active = document.fullscreenElement === stage
+    stage.classList.toggle('fullscreen', active)
+    byId<HTMLButtonElement>('fullscreenBtn').setAttribute('aria-pressed', String(active))
   })
 }
 

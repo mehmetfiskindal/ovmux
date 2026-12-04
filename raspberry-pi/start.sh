@@ -18,7 +18,25 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-sleep 0.5
+# Wait until the server is actually listening on INGEST_PORT
+READY=0
+for _ in $(seq 1 50); do
+  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+    echo "ERROR: OvMux server exited before listening on port $INGEST_PORT" >&2
+    wait "$SERVER_PID" || true
+    exit 1
+  fi
+  if ss -tln 2>/dev/null | grep -qE "[:.]${INGEST_PORT}[[:space:]]"; then
+    READY=1
+    break
+  fi
+  sleep 0.2
+done
+
+if [[ "$READY" -ne 1 ]]; then
+  echo "ERROR: Timed out waiting for OvMux ingest port $INGEST_PORT" >&2
+  exit 1
+fi
 
 rpicam-vid \
   --nopreview \

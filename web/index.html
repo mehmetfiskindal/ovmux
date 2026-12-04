@@ -3,71 +3,114 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>OvMux — ESP32-CAM Yayin</title>
+<title>OvMux — ESP32-CAM</title>
 <style>
 /*__STYLES__*/
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="app">
   <header class="topbar">
-    <h1><span class="brand-dot" aria-hidden="true"></span>OvMux — ESP32-CAM Yayin</h1>
-    <span id="liveBadge" class="badge"><span aria-hidden="true">&#9679;</span><span id="liveBadgeTxt">HAZIR</span></span>
+    <div class="brand">
+      <h1>OvMux</h1>
+      <span id="liveBadge" class="badge" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="liveBadgeTxt">Hazır</span>
+      </span>
+    </div>
+    <div class="telemetry" id="st" aria-live="polite">
+      <span class="chip">Durum yükleniyor...</span>
+    </div>
   </header>
 
-  <section class="card" aria-label="Canli Kamera ve Kontroller">
-    <div class="stage">
-      <img class="stream" id="cam" alt="Canli Kamera Goruntusu" />
-    </div>
-    <div class="audio-box">
-      <audio id="aud" controls preload="none" src="/audio"></audio>
-    </div>
-    <div class="row">
-      <button type="button" id="recStartBtn" class="btn-primary">&#9679; SD Kayit Baslat</button>
-      <button type="button" id="recStopBtn" class="btn-red">&#9632; SD Kayit Durdur</button>
-      <button type="button" id="flashBtn" class="btn-tonal-blue" aria-pressed="false">Flas: Kapali</button>
-      <button type="button" id="snapBtn" class="btn-tonal-red">Fotograf Cek (SD)</button>
-      <select id="res" aria-label="Cozunurluk">
-        <option value="QVGA">QVGA (320x240 - Hizli)</option>
-        <option value="VGA" selected>VGA (640x480 - Dengeli)</option>
-        <option value="SVGA">SVGA (800x600 - Yuksek)</option>
-      </select>
-      <select id="qual" aria-label="JPEG Kalitesi">
-        <option value="12">Kalite: Yuksek (12)</option>
-        <option value="15" selected>Kalite: Dengeli (15)</option>
-        <option value="20">Kalite: Hizli (20)</option>
-        <option value="26">Kalite: Ultra Hizli (26)</option>
-      </select>
-      <button type="button" id="refreshBtn" class="btn-surface">Yenile</button>
-    </div>
-    <div class="chips" id="st" aria-live="polite">
-      <span class="chip">Durum yukleniyor...</span>
-    </div>
-  </section>
+  <div class="workspace">
+    <main class="monitor-col" aria-label="Canlı Kamera ve Kontroller">
+      <div class="stage" id="stage">
+        <div class="frame-wrap">
+          <img class="stream" id="cam" alt="Canlı kamera görüntüsü" />
+          <div id="guides" class="guides" aria-hidden="true">
+            <div class="crosshair"></div>
+          </div>
+          <div id="shutter" class="shutter" aria-hidden="true"></div>
+        </div>
+      </div>
 
-  <section class="card" aria-label="Platform Yayini">
-    <h2 class="card-title">Bluetooth Mikrofonlu MP4 Kayit &amp; Platform Yayini</h2>
-    <p class="muted">Sesli MP4 kaydedip otomatik SD karta yazmak icin:</p>
-    <code id="recCmd">npm run record -- --ip ...</code>
-    <p class="muted" style="margin-top:12px">YouTube / Twitch / Kick canli yayini icin:</p>
-    <code id="rtmpCmd">npm run relay -- --ip ... --mic pc --platform youtube --key YAYIN_ANAHTARI</code>
-  </section>
+      <div class="audio-bar">
+        <span class="audio-label">Ses akışı</span>
+        <audio id="aud" controls preload="none" src="/audio"></audio>
+      </div>
 
-  <section class="card" id="authCard" style="display:none" aria-label="Erisim Anahtari">
-    <h2 class="card-title">API Erisim Anahtari Gerekli</h2>
-    <p class="muted">Bu cihaz API token ile korunuyor. Devam etmek icin anahtarinizi girin (yalnizca bu sekmede saklanir).</p>
-    <div class="row">
-      <input id="tokInput" type="password" placeholder="API Token" class="token-input" />
-      <button type="button" id="saveTokenBtn" class="btn-primary">Giris Yap</button>
-      <button type="button" id="clearTokenBtn" class="btn-surface">Temizle</button>
-    </div>
-  </section>
+      <div class="dock">
+        <div class="dock-group">
+          <button type="button" id="recStartBtn" class="btn btn-primary">Kayıt başlat</button>
+          <button type="button" id="recStopBtn" class="btn btn-danger">Durdur</button>
+          <button type="button" id="snapBtn" class="btn">Fotoğraf çek</button>
+          <button type="button" id="flashBtn" class="btn" aria-pressed="false">Flaş: Kapalı</button>
+        </div>
+        <div class="dock-group">
+          <select id="res" class="select" aria-label="Çözünürlük">
+            <option value="QVGA">QVGA (320×240)</option>
+            <option value="VGA" selected>VGA (640×480)</option>
+            <option value="SVGA">SVGA (800×600)</option>
+          </select>
+          <select id="qual" class="select" aria-label="JPEG Kalitesi">
+            <option value="12">Kalite: Yüksek (12)</option>
+            <option value="15" selected>Kalite: Dengeli (15)</option>
+            <option value="20">Kalite: Hızlı (20)</option>
+            <option value="26">Kalite: En hızlı (26)</option>
+          </select>
+        </div>
+        <div class="dock-group">
+          <button type="button" id="gridBtn" class="btn" aria-pressed="false">Izgara</button>
+          <button type="button" id="mirrorBtn" class="btn" aria-pressed="false">Aynala</button>
+          <button type="button" id="fullscreenBtn" class="btn" aria-pressed="false">Tam ekran</button>
+          <button type="button" id="refreshBtn" class="btn">Yenile</button>
+        </div>
+      </div>
+    </main>
 
-  <section class="card" aria-label="SD Kart Kayitlari">
-    <h2 class="card-title">SD Kart Kayitlari</h2>
-    <ul id="files"><li class="muted">Yukleniyor...</li></ul>
-  </section>
+    <aside class="side-col" aria-label="Kayıtlar ve Yayın Komutları">
+      <section class="panel" id="authCard" style="display:none" aria-label="Erişim Anahtarı">
+        <h2 class="panel-title">API erişim anahtarı</h2>
+        <p class="muted">Cihaz API anahtarı ile korunuyor. Anahtar yalnızca bu sekmede saklanır.</p>
+        <div class="auth-row">
+          <input id="tokInput" type="password" placeholder="API anahtarı" class="token-input" />
+          <button type="button" id="saveTokenBtn" class="btn btn-primary">Giriş yap</button>
+          <button type="button" id="clearTokenBtn" class="btn">Temizle</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="SD Kart Kayıtları">
+        <div class="panel-head">
+          <h2 class="panel-title">SD kart kayıtları</h2>
+          <span id="fileCount" class="count">0</span>
+        </div>
+        <ul id="files" class="file-list"><li class="muted">Yükleniyor...</li></ul>
+      </section>
+
+      <section class="panel" aria-label="Yayın Komutları">
+        <h2 class="panel-title">Kayıt ve canlı yayın</h2>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="muted">Sesli MP4 kayıt (SD)</span>
+            <button type="button" id="copyRecBtn" class="btn-mini">Kopyala</button>
+          </div>
+          <code id="recCmd">npm run record -- --ip ...</code>
+        </div>
+        <div class="cmd-block">
+          <div class="cmd-head">
+            <span class="muted">YouTube / Twitch / Kick yayını</span>
+            <button type="button" id="copyRtmpBtn" class="btn-mini">Kopyala</button>
+          </div>
+          <code id="rtmpCmd">npm run relay -- --ip ... --mic pc --platform youtube --key YAYIN_ANAHTARI</code>
+        </div>
+      </section>
+    </aside>
+  </div>
 </div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 <script>
 /*__SCRIPT__*/
 </script>
