@@ -2,6 +2,8 @@
 
 Bu sürüm Raspberry Pi 4 ve Camera Module 2.1 (IMX219) üzerinde doğrulandı. Pi’de Python sunucusu ve `rpicam-vid`, Mac’te ise Node.js 22.18+ ve FFmpeg kullanılır. GeaStack, OvMux’un ESP32-CAM kontrol kodunu derler. Yerel GeaStack Raspberry Pi OS uyarlaması bekliyor.
 
+![Raspberry Pi 4 + IMX219 Kamera Bağlantı ve Akış Şeması](../docs/raspberry-pi-camera-cheatsheet.png)
+
 ## Kurulum ve önizleme
 
 Pi’de `rpicam-hello --list-cameras` çıktısında IMX219 görünmelidir. Proje Pi’deyse kök dizinden sunucuyu başlat.

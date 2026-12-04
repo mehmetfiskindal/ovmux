@@ -15,7 +15,11 @@
 | **ESP32-CAM** | GeaStack Embedded (`geatsc`) compiles the TypeScript controls to C++ for ESP-IDF. The firmware provides the OV2640 stream, a web control panel, optional analog audio and MicroSD recording. `npm run record` can upload a combined MP4 to the camera’s MicroSD. |
 | **Raspberry Pi 4** | A headless Python server uses `rpicam-vid` for 720p MJPEG at 15 fps, browser preview and JPEG snapshots. The Mac can relay the feed over RTMP and record to its disk or an attached drive. The native GeaStack Raspberry Pi OS port is pending. |
 
-See the [Raspberry Pi guide](raspberry-pi/README.md) for setup, SSH preview, simultaneous streaming and recording, and a Turkish headset command rehearsal using macOS Dictation. The hardware and firmware instructions below apply to ESP32-CAM.
+See the [Raspberry Pi guide](raspberry-pi/README.md) for setup, SSH preview, simultaneous streaming and recording, and a Turkish headset command rehearsal using macOS Dictation.
+
+![Raspberry Pi 4 + IMX219 Camera Setup & Streaming Schema](docs/raspberry-pi-camera-cheatsheet.png)
+
+The hardware and firmware instructions below apply to ESP32-CAM.
 
 ![ESP32-CAM Wiring & Reference Cheatsheet](docs/esp32cam-cheatsheet.png)
 

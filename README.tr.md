@@ -15,7 +15,11 @@
 | **ESP32-CAM** | GeaStack Embedded (`geatsc`), TypeScript kontrol kodunu ESP-IDF için C++’a derler. Cihaz yazılımı OV2640 akışı, web kontrol paneli, isteğe bağlı analog ses ve MicroSD kaydı sunar. `npm run record` birleşik MP4 dosyasını kameranın MicroSD kartına yükleyebilir. |
 | **Raspberry Pi 4** | Ekransız Python sunucusu `rpicam-vid` ile 720p 15 fps MJPEG akışı, tarayıcı önizlemesi ve JPEG kare yakalama sunar. Mac, akışı RTMP’ye gönderebilir ve kendi diskine veya bağlı bir diske kaydedebilir. Yerel GeaStack Raspberry Pi OS uyarlaması bekliyor. |
 
-Kurulum, SSH üzerinden önizleme, eşzamanlı yayın ve kayıt ile macOS Dikte kullanarak Türkçe kulaklık komutu provası için [Raspberry Pi kılavuzuna](raspberry-pi/README.md) bak. Aşağıdaki donanım ve cihaz yazılımı adımları ESP32-CAM içindir.
+Kurulum, SSH üzerinden önizleme, eşzamanlı yayın ve kayıt ile macOS Dikte kullanarak Türkçe kulaklık komutu provası için [Raspberry Pi kılavuzuna](raspberry-pi/README.md) bak.
+
+![Raspberry Pi 4 + IMX219 Kamera Bağlantı ve Akış Şeması](docs/raspberry-pi-camera-cheatsheet.png)
+
+Aşağıdaki donanım ve cihaz yazılımı adımları ESP32-CAM içindir.
 
 ![ESP32-CAM Bağlantı ve Hızlı Başvuru Şeması](docs/esp32cam-cheatsheet.png)
 

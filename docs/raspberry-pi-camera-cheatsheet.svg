@@ -1,0 +1,297 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+    </pattern>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1440" height="860" fill="#f8fafc"/>
+  <rect width="1440" height="860" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1440" height="72" fill="#0f172a"/>
+  <text x="36" y="45" fill="#ffffff" font-size="24" font-weight="700" letter-spacing="0.4">OvMux — RASPBERRY PI 4 + IMX219 KAMERA ŞEMASI</text>
+  <rect x="1062" y="18" width="350" height="36" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="1237" y="42" fill="#38bdf8" font-size="14.5" font-weight="700" text-anchor="middle">Pi 4B · CSI-2 (IMX219) · 720p MJPEG</text>
+
+  <!-- ==================== SECTION 1: LEFT PANEL (IMX219 & CSI-2) ==================== -->
+  <rect x="28" y="92" width="378" height="682" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="28" y="92" width="378" height="44" rx="14" fill="#1d4ed8"/>
+  <rect x="28" y="122" width="378" height="14" fill="#1d4ed8"/>
+  <text x="46" y="120" fill="#ffffff" font-size="15.5" font-weight="700">1. IMX219 KAMERA &amp; CSI-2 BAĞLANTISI</text>
+
+  <!-- Camera Module v2.1 (IMX219) Board -->
+  <rect x="109" y="152" width="216" height="184" rx="12" fill="#14532d" stroke="#0f172a" stroke-width="2.5" filter="url(#shadow)"/>
+  <!-- 4 Gold Mounting Holes -->
+  <circle cx="127" cy="170" r="6" fill="#f8fafc" stroke="#eab308" stroke-width="2.5"/>
+  <circle cx="307" cy="170" r="6" fill="#f8fafc" stroke="#eab308" stroke-width="2.5"/>
+  <circle cx="127" cy="318" r="6" fill="#f8fafc" stroke="#eab308" stroke-width="2.5"/>
+  <circle cx="307" cy="318" r="6" fill="#f8fafc" stroke="#eab308" stroke-width="2.5"/>
+
+  <text x="217" y="174" fill="#bbf7d0" font-size="11.5" font-weight="700" text-anchor="middle">Camera Module v2.1</text>
+
+  <!-- Sensor Module & Lens -->
+  <rect x="175" y="186" width="84" height="84" rx="8" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+  <circle cx="217" cy="228" r="28" fill="#1e293b" stroke="#94a3b8" stroke-width="2.5"/>
+  <circle cx="217" cy="228" r="15" fill="#020617" stroke="#38bdf8" stroke-width="2"/>
+  <circle cx="211" cy="222" r="4" fill="#7dd3fc" opacity="0.75"/>
+
+  <text x="217" y="290" fill="#ffffff" font-size="13" font-weight="700" text-anchor="middle">Sony IMX219 (8 MP)</text>
+  <text x="217" y="308" fill="#86efac" font-size="11" font-weight="700" text-anchor="middle">3280×2464 · 720p 15 fps akış</text>
+
+  <!-- 15-pin CSI Connector on Bottom Edge of Camera Board -->
+  <rect x="177" y="328" width="80" height="16" rx="3" fill="#e2e8f0" stroke="#334155" stroke-width="2"/>
+  <rect x="183" y="338" width="68" height="6" fill="#0f172a"/>
+
+  <!-- Ribbon Orientation Card -->
+  <rect x="46" y="394" width="342" height="90" rx="10" fill="#eff6ff" stroke="#0284c7" stroke-width="1.8"/>
+  <text x="62" y="418" fill="#0369a1" font-size="12.8" font-weight="700">15-PİN FFC ŞERİT YÖNÜ (ÇOK ÖNEMLİ):</text>
+  <text x="62" y="442" fill="#1e293b" font-size="11.8"><tspan font-weight="700" fill="#0f172a">Kamera:</tspan> Gümüş pinler lense · <tspan font-weight="700" fill="#2563eb">Mavi şerit</tspan> arkaya</text>
+  <text x="62" y="466" fill="#1e293b" font-size="11.8"><tspan font-weight="700" fill="#0f172a">Pi 4B:</tspan> Gümüş pinler HDMI’a · <tspan font-weight="700" fill="#2563eb">Mavi şerit</tspan> 3.5mm/USB’ye</text>
+
+  <!-- CSI Setup & Verification Notes Box -->
+  <rect x="46" y="502" width="342" height="252" rx="10" fill="#fff7ed" stroke="#f97316" stroke-width="2"/>
+  <text x="62" y="530" fill="#c2410c" font-size="14" font-weight="700">CSI-2 MONTAJ &amp; DOĞRULAMA:</text>
+  <text x="62" y="556" fill="#334155" font-size="12.2">1. Gücü (USB-C) çıkarın; CAMERA kilidini kaldırın.</text>
+  <text x="62" y="580" fill="#334155" font-size="12.2">2. Şeridi CAMERA portuna takın (DISPLAY değil!).</text>
+  <text x="62" y="604" fill="#334155" font-size="12.2">3. Mavi şerit USB/3.5mm tarafına bakmalıdır.</text>
+  <text x="62" y="628" fill="#334155" font-size="12.2">4. Kilidi bastırıp düz oturduğunu kontrol edin.</text>
+  <text x="62" y="656" fill="#334155" font-size="12.2" font-weight="700">5. Pi üzerinde sensörü doğrulayın:</text>
+  <rect x="62" y="668" width="310" height="28" rx="6" fill="#1e293b"/>
+  <text x="217" y="687" fill="#38bdf8" font-size="12.5" font-weight="700" text-anchor="middle">rpicam-hello --list-cameras</text>
+  <text x="62" y="718" fill="#64748b" font-size="11.5" font-style="italic">* Çıktıda imx219 [3280x2464] görünmelidir.</text>
+  <text x="62" y="738" fill="#0f766e" font-size="11.5" font-weight="700">* GPIO lehimi gerekmez (doğrudan CSI-2 şeridi).</text>
+
+  <!-- ==================== CENTER: RASPBERRY PI 4 MODEL B ==================== -->
+  <!-- Pi 4B PCB (Landscape 452x298 ~ 85x56mm aspect ratio) -->
+  <rect x="452" y="148" width="452" height="298" rx="14" fill="#14532d" stroke="#0f172a" stroke-width="3" filter="url(#shadow)"/>
+  <!-- Corner Mounting Holes -->
+  <circle cx="470" cy="166" r="5" fill="#f8fafc" stroke="#eab308" stroke-width="2"/>
+  <circle cx="824" cy="166" r="5" fill="#f8fafc" stroke="#eab308" stroke-width="2"/>
+  <circle cx="470" cy="428" r="5" fill="#f8fafc" stroke="#eab308" stroke-width="2"/>
+  <circle cx="824" cy="428" r="5" fill="#f8fafc" stroke="#eab308" stroke-width="2"/>
+
+  <!-- 40-Pin GPIO Header (Top Edge) -->
+  <rect x="490" y="156" width="314" height="26" rx="4" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+  <g fill="#eab308">
+    <circle cx="504" cy="164" r="2.2"/><circle cx="519" cy="164" r="2.2"/><circle cx="534" cy="164" r="2.2"/><circle cx="549" cy="164" r="2.2"/><circle cx="564" cy="164" r="2.2"/>
+    <circle cx="579" cy="164" r="2.2"/><circle cx="594" cy="164" r="2.2"/><circle cx="609" cy="164" r="2.2"/><circle cx="624" cy="164" r="2.2"/><circle cx="639" cy="164" r="2.2"/>
+    <circle cx="654" cy="164" r="2.2"/><circle cx="669" cy="164" r="2.2"/><circle cx="684" cy="164" r="2.2"/><circle cx="699" cy="164" r="2.2"/><circle cx="714" cy="164" r="2.2"/>
+    <circle cx="729" cy="164" r="2.2"/><circle cx="744" cy="164" r="2.2"/><circle cx="759" cy="164" r="2.2"/><circle cx="774" cy="164" r="2.2"/><circle cx="789" cy="164" r="2.2"/>
+    <circle cx="504" cy="174" r="2.2"/><circle cx="519" cy="174" r="2.2"/><circle cx="534" cy="174" r="2.2"/><circle cx="549" cy="174" r="2.2"/><circle cx="564" cy="174" r="2.2"/>
+    <circle cx="579" cy="174" r="2.2"/><circle cx="594" cy="174" r="2.2"/><circle cx="609" cy="174" r="2.2"/><circle cx="624" cy="174" r="2.2"/><circle cx="639" cy="174" r="2.2"/>
+    <circle cx="654" cy="174" r="2.2"/><circle cx="669" cy="174" r="2.2"/><circle cx="684" cy="174" r="2.2"/><circle cx="699" cy="174" r="2.2"/><circle cx="714" cy="174" r="2.2"/>
+    <circle cx="729" cy="174" r="2.2"/><circle cx="744" cy="174" r="2.2"/><circle cx="759" cy="174" r="2.2"/><circle cx="774" cy="174" r="2.2"/><circle cx="789" cy="174" r="2.2"/>
+  </g>
+  <text x="647" y="198" fill="#bbf7d0" font-size="10.5" font-weight="700" text-anchor="middle">40-PIN GPIO HEADER (Boşta · Lehim Gerektirmez)</text>
+
+  <!-- Left Edge: DSI DISPLAY Port (Do Not Use) & MicroSD Slot -->
+  <rect x="460" y="210" width="16" height="62" rx="2" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"/>
+  <rect x="460" y="210" width="6" height="62" fill="#0f172a"/>
+  <rect x="482" y="220" width="76" height="36" rx="5" fill="#450a0a" stroke="#ef4444" stroke-width="1.2"/>
+  <text x="520" y="235" fill="#fca5a5" font-size="9.5" font-weight="700" text-anchor="middle">DSI DISPLAY</text>
+  <text x="520" y="249" fill="#fecaca" font-size="9" font-weight="700" text-anchor="middle">× Kamera değil</text>
+
+  <!-- MicroSD Slot (Underneath Left Edge) -->
+  <rect x="438" y="346" width="20" height="44" rx="3" fill="#0f172a" stroke="#64748b" stroke-width="1.5"/>
+  <text x="448" y="372" fill="#38bdf8" font-size="8.5" font-weight="700" text-anchor="middle" transform="rotate(-90 448 368)">SD</text>
+  <text x="464" y="372" fill="#bbf7d0" font-size="10" font-weight="700">MicroSD (Pi OS)</text>
+
+  <!-- WiFi/BT Shield -->
+  <rect x="486" y="274" width="68" height="52" rx="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+  <text x="520" y="298" fill="#1e293b" font-size="10.5" font-weight="700" text-anchor="middle">WiFi / BT</text>
+  <text x="520" y="313" fill="#475569" font-size="9.5" text-anchor="middle">2.4 / 5 GHz</text>
+
+  <!-- Broadcom BCM2711 SoC -->
+  <rect x="584" y="232" width="104" height="104" rx="8" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/>
+  <text x="636" y="272" fill="#0f172a" font-size="14" font-weight="700" text-anchor="middle">BCM2711</text>
+  <text x="636" y="290" fill="#334155" font-size="10.5" font-weight="700" text-anchor="middle">Quad Cortex-A72</text>
+  <text x="636" y="308" fill="#475569" font-size="10.5" text-anchor="middle">Raspberry Pi 4B</text>
+  <text x="636" y="324" fill="#0f766e" font-size="9.5" font-weight="700" text-anchor="middle">Debian aarch64</text>
+
+  <!-- LPDDR4 RAM -->
+  <rect x="706" y="250" width="52" height="68" rx="4" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+  <text x="732" y="288" fill="#cbd5e1" font-size="10.5" font-weight="700" text-anchor="middle">RAM</text>
+
+  <!-- Right-Edge Ports (Gigabit Ethernet top, USB 3.0 middle, USB 2.0 bottom) -->
+  <rect x="848" y="178" width="66" height="68" rx="4" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+  <text x="881" y="210" fill="#0f172a" font-size="12" font-weight="700" text-anchor="middle">GbE</text>
+  <text x="881" y="226" fill="#1e293b" font-size="9.5" font-weight="700" text-anchor="middle">RJ45 LAN</text>
+
+  <rect x="854" y="262" width="60" height="58" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+  <text x="884" y="295" fill="#ffffff" font-size="10.5" font-weight="700" text-anchor="middle">USB 3.0</text>
+
+  <rect x="854" y="338" width="60" height="58" rx="4" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+  <text x="884" y="371" fill="#e2e8f0" font-size="10.5" font-weight="700" text-anchor="middle">USB 2.0</text>
+
+  <!-- Bottom-Edge Ports (USB-C, HDMI0, HDMI1, CSI CAMERA, 3.5mm AV) -->
+  <rect x="482" y="432" width="42" height="20" rx="3" fill="#94a3b8" stroke="#334155" stroke-width="1.5"/>
+  <text x="503" y="424" fill="#fca5a5" font-size="10" font-weight="700" text-anchor="middle">USB-C</text>
+
+  <rect x="544" y="434" width="32" height="16" rx="2" fill="#64748b" stroke="#334155" stroke-width="1.5"/>
+  <text x="560" y="424" fill="#cbd5e1" font-size="9.5" font-weight="700" text-anchor="middle">HDMI0</text>
+
+  <rect x="592" y="434" width="32" height="16" rx="2" fill="#64748b" stroke="#334155" stroke-width="1.5"/>
+  <text x="608" y="424" fill="#cbd5e1" font-size="9.5" font-weight="700" text-anchor="middle">HDMI1</text>
+
+  <!-- CSI-2 CAMERA Connector (Highlighted) -->
+  <rect x="656" y="396" width="52" height="54" rx="4" fill="#f8fafc" stroke="#38bdf8" stroke-width="2.5"/>
+  <rect x="656" y="436" width="52" height="12" fill="#0f172a"/>
+  <text x="682" y="388" fill="#38bdf8" font-size="11" font-weight="700" text-anchor="middle">CAMERA</text>
+
+  <!-- 3.5mm Audio/AV Jack -->
+  <rect x="740" y="426" width="28" height="26" rx="3" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+  <text x="754" y="418" fill="#cbd5e1" font-size="9.5" font-weight="700" text-anchor="middle">3.5mm</text>
+
+  <!-- USB-C Power Pill & Wire (Placed cleanly above the CSI-2 ribbon!) -->
+  <line x1="503" y1="452" x2="503" y2="468" stroke="#ef4444" stroke-width="4"/>
+  <rect x="450" y="468" width="114" height="32" rx="8" fill="#fee2e2" stroke="#ef4444" stroke-width="1.8"/>
+  <text x="507" y="489" fill="#b91c1c" font-size="11.5" font-weight="700" text-anchor="middle">5V / 3A USB-C</text>
+
+  <!-- ==================== 15-PIN CSI-2 RIBBON CABLE (IMX219 -> PI 4B CAMERA) ==================== -->
+  <!-- Flat Ribbon Backing -->
+  <path d="M 217 344 L 217 368 L 420 368 L 420 528 L 682 528 L 682 450"
+        fill="none" stroke="#94a3b8" stroke-width="18" stroke-linejoin="round"/>
+  <path d="M 217 344 L 217 368 L 420 368 L 420 528 L 682 528 L 682 450"
+        fill="none" stroke="#f8fafc" stroke-width="13" stroke-linejoin="round"/>
+  <!-- Inner CSI signal lines -->
+  <path d="M 217 344 L 217 368 L 420 368 L 420 528 L 682 528 L 682 450"
+        fill="none" stroke="#0284c7" stroke-width="2" stroke-dasharray="10,4" stroke-linejoin="round"/>
+  <!-- Blue Backing Tab Indicators at Both Ends -->
+  <rect x="208" y="346" width="18" height="10" rx="1" fill="#2563eb"/>
+  <!-- At Pi 4B CAMERA end: Blue tab faces RIGHT (3.5mm/USB side), Silver pins face LEFT (HDMI side) -->
+  <rect x="682" y="451" width="9" height="16" fill="#2563eb"/>
+  <rect x="673" y="451" width="9" height="16" fill="#cbd5e1"/>
+
+  <!-- CSI Orientation Callouts Under Camera Port -->
+  <rect x="596" y="466" width="74" height="22" rx="4" fill="#f1f5f9" stroke="#64748b" stroke-width="1.2"/>
+  <text x="633" y="481" fill="#334155" font-size="10" font-weight="700" text-anchor="middle">← Gümüş</text>
+
+  <rect x="694" y="466" width="68" height="22" rx="4" fill="#dbeafe" stroke="#2563eb" stroke-width="1.2"/>
+  <text x="728" y="481" fill="#1d4ed8" font-size="10" font-weight="700" text-anchor="middle">Mavi →</text>
+
+  <!-- Ribbon Label Pill (Cleanly inside Left Panel) -->
+  <rect x="266" y="354" width="128" height="26" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="330" y="371" fill="#0369a1" font-size="11" font-weight="700" text-anchor="middle">15-pin CSI-2 Şerit</text>
+
+  <!-- ==================== CENTER BOTTOM: PI CAMERA SERVER CARD ==================== -->
+  <rect x="452" y="564" width="452" height="210" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="452" y="564" width="452" height="38" rx="12" fill="#0f766e"/>
+  <rect x="452" y="588" width="452" height="14" fill="#0f766e"/>
+  <text x="470" y="589" fill="#ffffff" font-size="14" font-weight="700">Pİ ÜZERİNDEKİ OVMUX KAMERA SUNUCUSU</text>
+
+  <!-- rpicam-vid Box -->
+  <rect x="472" y="614" width="412" height="36" rx="6" fill="#0f172a"/>
+  <text x="678" y="637" fill="#38bdf8" font-size="12" font-weight="700" text-anchor="middle">rpicam-vid · 1280×720 · 15 fps · MJPEG (--nopreview --flush)</text>
+
+  <!-- Split lines from rpicam-vid -->
+  <line x1="571" y1="650" x2="571" y2="668" stroke="#2563eb" stroke-width="2.5"/>
+  <line x1="785" y1="650" x2="785" y2="668" stroke="#16a34a" stroke-width="2.5"/>
+
+  <!-- server.py Card -->
+  <rect x="472" y="668" width="198" height="60" rx="8" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="571" y="690" fill="#1e40af" font-size="11.2" font-weight="700" text-anchor="middle">python3 raspberry-pi/server.py</text>
+  <text x="571" y="710" fill="#334155" font-size="10.2" text-anchor="middle">127.0.0.1:8080 (stdout borusu)</text>
+
+  <!-- server.ts / start.sh Card -->
+  <rect x="686" y="668" width="198" height="60" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="785" y="690" fill="#166534" font-size="11.2" font-weight="700" text-anchor="middle">./raspberry-pi/start.sh</text>
+  <text x="785" y="710" fill="#334155" font-size="10.2" text-anchor="middle">server.ts / ovmux-pi (:9000→:8080)</text>
+
+  <!-- HTTP Endpoints -->
+  <text x="678" y="756" fill="#1e293b" font-size="11.2" font-weight="700" text-anchor="middle">Uç Noktalar:  / (Canlı Panel)  ·  /stream (MJPEG)  ·  /capture (JPEG)  ·  /api/status</text>
+
+  <!-- ==================== SECTION 2: RIGHT PANEL (SSH, MAC, BT & STREAMING) ==================== -->
+  <rect x="974" y="92" width="438" height="682" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="974" y="92" width="438" height="44" rx="14" fill="#0369a1"/>
+  <rect x="974" y="122" width="438" height="14" fill="#0369a1"/>
+  <text x="992" y="120" fill="#ffffff" font-size="15.5" font-weight="700">2. SSH TÜNELİ, MAC KÖPRÜSÜ &amp; CANLI YAYIN</text>
+
+  <!-- Network / SSH Tunnel Link: Pi 4B GbE (914, 212) -> Mac Box (996, 212) -->
+  <path d="M 914 212 L 988 212" fill="none" stroke="#0284c7" stroke-width="3.5" stroke-dasharray="6,3"/>
+  <polygon points="996,212 984,205 984,219" fill="#0284c7"/>
+  <!-- SSH Pill cleanly in the gap/top above arrow, never touching header or GbE or Mac -->
+  <rect x="916" y="148" width="90" height="32" rx="6" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="961" y="162" fill="#0369a1" font-size="10" font-weight="700" text-anchor="middle">SSH Tüneli</text>
+  <text x="961" y="174" fill="#0284c7" font-size="9.5" font-weight="700" text-anchor="middle">:8081 → :8080</text>
+
+  <!-- MAC / PC Box -->
+  <rect x="996" y="188" width="206" height="152" rx="12" fill="#1e293b" stroke="#0284c7" stroke-width="2"/>
+  <rect x="1074" y="201" width="50" height="28" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="1066" y1="233" x2="1132" y2="233" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/>
+  <text x="1099" y="255" fill="#f8fafc" font-size="14" font-weight="700" text-anchor="middle">MAC / PC</text>
+  <text x="1099" y="272" fill="#38bdf8" font-size="10.8" font-weight="700" text-anchor="middle">OvMux + FFmpeg Köprüsü</text>
+  <rect x="1008" y="284" width="182" height="42" rx="6" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+  <text x="1099" y="301" fill="#e2e8f0" font-size="10" font-weight="700" text-anchor="middle">Önizleme: 127.0.0.1:8081/</text>
+  <text x="1099" y="317" fill="#86efac" font-size="9.5" font-weight="700" text-anchor="middle">MJPEG + BT Ses → H.264/AAC</text>
+
+  <!-- Bluetooth Headset Link -> Mac -->
+  <line x1="1246" y1="264" x2="1210" y2="264" stroke="#0284c7" stroke-width="3.5" stroke-dasharray="5,3"/>
+  <polygon points="1202,264 1213,257 1213,271" fill="#0284c7"/>
+  <text x="1224" y="252" fill="#0369a1" font-size="10.5" font-weight="700" text-anchor="middle">BT</text>
+  <text x="1224" y="282" fill="#475569" font-size="10" font-weight="700" text-anchor="middle">Ses</text>
+
+  <!-- Bluetooth Headset / Dictation Box -->
+  <rect x="1246" y="188" width="146" height="152" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  <circle cx="1319" cy="218" r="18" fill="#0284c7"/>
+  <path d="M 1313 211 L 1325 225 L 1319 230 L 1319 206 L 1325 211 L 1313 225" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="1319" y="255" fill="#f8fafc" font-size="13.5" font-weight="700" text-anchor="middle">BT KULAKLIK</text>
+  <text x="1319" y="272" fill="#94a3b8" font-size="10.5" text-anchor="middle">HFP / HSP Mikrofon</text>
+  <rect x="1258" y="284" width="122" height="42" rx="6" fill="#1e293b" stroke="#0284c7" stroke-width="1.5"/>
+  <text x="1319" y="301" fill="#38bdf8" font-size="10" font-weight="700" text-anchor="middle">macOS Dikte (TR)</text>
+  <text x="1319" y="317" fill="#cbd5e1" font-size="9.5" text-anchor="middle">voice-rehearsal.ts</text>
+
+  <!-- Branching Arrows to Output Modes -->
+  <path d="M 1099 340 L 1099 366" fill="none" stroke="#16a34a" stroke-width="3"/>
+  <polygon points="1099,374 1093,363 1105,363" fill="#16a34a"/>
+
+  <path d="M 1099 356 L 1296 356 L 1296 366" fill="none" stroke="#2563eb" stroke-width="3" stroke-linejoin="round"/>
+  <polygon points="1296,374 1290,363 1302,363" fill="#2563eb"/>
+
+  <!-- Output Card 1: Mac RTMP + Simultaneous MKV -->
+  <rect x="996" y="374" width="192" height="130" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1092" y="396" fill="#166534" font-size="12.5" font-weight="700" text-anchor="middle">RTMP + YEREL MKV</text>
+  <rect x="1010" y="406" width="164" height="22" rx="5" fill="#1e293b"/>
+  <text x="1092" y="421" fill="#86efac" font-size="11" font-weight="700" text-anchor="middle">npm run relay</text>
+  <text x="1092" y="445" fill="#334155" font-size="10.8" text-anchor="middle">• YouTube · Twitch · Kick</text>
+  <text x="1092" y="463" fill="#166534" font-size="10.8" font-weight="700" text-anchor="middle">• --record-dir ./recordings</text>
+  <text x="1092" y="481" fill="#475569" font-size="10.2" text-anchor="middle">→ ovmux-*/stream.mkv</text>
+  <text x="1092" y="496" fill="#64748b" font-size="9.5" text-anchor="middle">(H.264 + AAC · FFmpeg tee)</text>
+
+  <!-- Output Card 2: Direct Pi Broadcast -->
+  <rect x="1200" y="374" width="192" height="130" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+  <text x="1296" y="396" fill="#1e40af" font-size="12.5" font-weight="700" text-anchor="middle">Pİ’DEN DOĞRUDAN</text>
+  <rect x="1210" y="406" width="172" height="22" rx="5" fill="#1e293b"/>
+  <text x="1296" y="421" fill="#93c5fd" font-size="10" font-weight="700" text-anchor="middle">./raspberry-pi/broadcast.sh</text>
+  <text x="1296" y="445" fill="#334155" font-size="10.8" text-anchor="middle">• Mac / SSH gerekmez</text>
+  <text x="1296" y="463" fill="#1e40af" font-size="10.8" font-weight="700" text-anchor="middle">• OVMUX_RTMP_PLATFORM</text>
+  <text x="1296" y="481" fill="#475569" font-size="10.2" text-anchor="middle">• Varsayılan: sessiz akış</text>
+  <text x="1296" y="496" fill="#64748b" font-size="9.5" text-anchor="middle">(Opsiyonel: PulseAudio/PipeWire)</text>
+
+  <!-- Quick Commands Box -->
+  <rect x="996" y="520" width="396" height="236" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2"/>
+  <text x="1014" y="546" fill="#166534" font-size="14" font-weight="700">HIZLI KURULUM &amp; YAYIN KOMUTLARI:</text>
+  <text x="1014" y="570" fill="#0f172a" font-size="11.2" font-weight="700">• Pi sunucusu:</text>
+  <text x="1102" y="570" fill="#334155" font-size="11.2">python3 raspberry-pi/server.py  (veya start.sh)</text>
+  <text x="1014" y="594" fill="#0f172a" font-size="11.2" font-weight="700">• SSH tüneli:</text>
+  <text x="1098" y="594" fill="#334155" font-size="11">ssh -N -L 8081:127.0.0.1:8080 USER@PI_IP</text>
+  <text x="1014" y="618" fill="#0f172a" font-size="11.2" font-weight="700">• Mikrofonlar:</text>
+  <text x="1102" y="618" fill="#334155" font-size="11.2">npm run relay -- --list-mics</text>
+  <text x="1014" y="642" fill="#0f172a" font-size="11.2" font-weight="700">• Mac yayın + MKV kaydı:</text>
+  <text x="1024" y="661" fill="#1e293b" font-size="10.8" font-family="DejaVu Sans Mono, monospace">npm run relay -- --ip 127.0.0.1 --port 8081</text>
+  <text x="1024" y="678" fill="#1e293b" font-size="10.8" font-family="DejaVu Sans Mono, monospace">  --stream-port 8081 --mic pc --platform youtube</text>
+  <text x="1024" y="695" fill="#1e293b" font-size="10.8" font-family="DejaVu Sans Mono, monospace">  --record-dir ./recordings</text>
+  <text x="1014" y="722" fill="#0f172a" font-size="11.2" font-weight="700">• Sesli prova:</text>
+  <text x="1100" y="722" fill="#334155" font-size="11.2">node scripts/voice-rehearsal.ts</text>
+  <text x="1014" y="744" fill="#166534" font-size="10.8" font-weight="700">RTMP kesilse bile FFmpeg yerel MKV kaydını sürdürür.</text>
+
+  <!-- Bottom Footer Bar -->
+  <rect x="28" y="794" width="1384" height="46" rx="10" fill="#0f172a"/>
+  <text x="720" y="823" fill="#e2e8f0" font-size="14" font-weight="700" text-anchor="middle">
+    CSI-2: IMX219 (Mavi→3.5mm/USB, Gümüş→HDMI)   |   720p @ 15fps MJPEG   |   Pi: :8080   |   SSH: :8081   |   npm run relay / broadcast.sh
+  </text>
+</svg>
