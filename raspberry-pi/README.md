@@ -20,6 +20,23 @@ ssh -N -o ExitOnForwardFailure=yes -L 8081:127.0.0.1:8080 KULLANICI@PI_ADRESI
 
 Tarayıcıda `http://127.0.0.1:8081/` adresini aç. Tüneli önizleme, yayın ve komut provası boyunca açık bırak. Bağlantıyı `curl -fsS --max-time 5 http://127.0.0.1:8081/api/status` ile kontrol edebilirsin.
 
+## Raspberry Pi üzerinden doğrudan RTMP yayını
+
+Masaüstü oturumu veya Mac olmadan yayın yapmak için Pi’de Node.js 22.18+, Python 3, `rpicam-vid`, FFmpeg ve curl gerekir. Kamerayı kullanan ayrı bir OvMux önizleme süreci açıksa önce onu durdur. Pi’de proje kökünden çalıştır:
+
+```sh
+read -rs OVMUX_RTMP_KEY
+export OVMUX_RTMP_KEY
+OVMUX_RTMP_PLATFORM=youtube ./raspberry-pi/broadcast.sh
+unset OVMUX_RTMP_KEY
+```
+
+İlk komuttan sonra yayın anahtarını yapıştırıp Enter’a bas. Özel bir RTMP sunucusu için platform ve anahtar yerine tam adresi `OVMUX_RTMP_URL` ortam değişkeniyle ver.
+
+Komut kameranın hazır olmasını bekler ve varsayılan olarak sessiz ses kanalıyla yayın yapar. Önizleme aynı anda Pi’nin `127.0.0.1:8080` adresinde çalışır. Portu `OVMUX_CAMERA_PORT` ile değiştirebilirsin. `Ctrl+C` yayını ve kamera sunucusunu kapatır.
+
+Ses eklemek için Pi’deki PulseAudio veya PipeWire ses kaynağıyla `OVMUX_MIC=pc` ve `--mic-device KAYNAK_ADI` kullan. Eşzamanlı yerel kayıt için komuta `--record-dir ./recordings` ekle.
+
 ## RTMP yayın ve Mac’e eşzamanlı kayıt
 
 Aşağıdaki komutları Mac’te OvMux proje kökünden çalıştır. Örnekler, `OVMUX_RTMP_KEY` ortam değişkeninin yayın anahtarını içerdiğini varsayar. Sessiz yayın için:
