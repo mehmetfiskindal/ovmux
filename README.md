@@ -6,7 +6,16 @@
 
 [English](README.md) | [Türkçe](README.tr.md) | [Quick Cheatsheet (TR)](CHEATSHEET.md)
 
-**OvMux** is a headless **AI-Thinker ESP32-CAM (ESP-32S)** WiFi video and audio streaming firmware built with **GeaStack Embedded** (`geatsc`) and **ESP-IDF**. Supports high-FPS MJPEG live streaming, optional 3.5mm analog audio capture, MicroSD recording, combined Bluetooth-mic `.mp4` recording with automatic WiFi upload to MicroSD (`npm run record`), a built-in web control panel, and a Node.js + FFmpeg RTMP relay bridge for **YouTube Live, Twitch, Kick, and Facebook Live**.
+**OvMux** streams video from an **AI-Thinker ESP32-CAM** or a **Raspberry Pi 4 with Camera Module 2.1 (IMX219)**. Its Node.js and FFmpeg relay can combine the camera feed with a headset microphone, send H.264 and AAC to an RTMP destination, and save a local MKV during the broadcast.
+
+## Platform support and GeaStack
+
+| Platform | Runtime and features |
+| --- | --- |
+| **ESP32-CAM** | GeaStack Embedded (`geatsc`) compiles the TypeScript controls to C++ for ESP-IDF. The firmware provides the OV2640 stream, a web control panel, optional analog audio and MicroSD recording. `npm run record` can upload a combined MP4 to the camera’s MicroSD. |
+| **Raspberry Pi 4** | A headless Python server uses `rpicam-vid` for 720p MJPEG at 15 fps, browser preview and JPEG snapshots. The Mac can relay the feed over RTMP and record to its disk or an attached drive. The native GeaStack Raspberry Pi OS port is pending. |
+
+See the [Raspberry Pi guide](raspberry-pi/README.md) for setup, SSH preview, simultaneous streaming and recording, and a Turkish headset command rehearsal using macOS Dictation. The hardware and firmware instructions below apply to ESP32-CAM.
 
 ![ESP32-CAM Wiring & Reference Cheatsheet](docs/esp32cam-cheatsheet.png)
 
@@ -172,6 +181,8 @@ Once the ESP32-CAM connects to WiFi, find its IP address from `npm run monitor` 
   ```
 
 ## HTTP & REST API Endpoints
+
+These endpoints belong to the ESP32-CAM firmware. The Raspberry Pi server exposes `/`, `/stream`, `/capture`, and `/api/status` on its loopback interface.
 
 | Endpoint | Method | Description |
 | --- | --- | --- |

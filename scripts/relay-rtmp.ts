@@ -13,6 +13,8 @@
  *   npm run relay -- --list-mics
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { isValidApiToken, isValidHost } from './record-lib.ts'
 
 const PLATFORMS: Record<string, string> = {
@@ -28,6 +30,16 @@ function getArg(flag: string, fallback = ''): string {
 }
 
 if (process.argv.includes('--list-mics')) {
+  if (process.platform === 'darwin') {
+    const devices = spawnSync('ffmpeg', ['-hide_banner', '-f', 'avfoundation', '-list_devices', 'true', '-i', ''], { encoding: 'utf8' })
+    const audio = devices.stderr?.split('AVFoundation audio devices:')[1]
+    if (audio) {
+      console.log(audio.split('\n').filter((line) => /\[\d+\]/.test(line)).join('\n'))
+      process.exit(0)
+    }
+    console.error(devices.error?.message ?? devices.stderr ?? 'Ses girisi bulunamadi.')
+    process.exit(1)
+  }
   const wp = spawnSync('wpctl', ['status'], { encoding: 'utf8' })
   if (!wp.error && wp.status === 0) {
     const lines = wp.stdout.split('\n')
@@ -58,6 +70,7 @@ const fps = getArg('--fps', '15')
 const bitrate = getArg('--bitrate', '1200k')
 const micMode = getArg('--mic', 'esp32').toLowerCase() // 'esp32' | 'pc' | 'none'
 const micDevice = getArg('--mic-device', 'default')
+const recordDir = getArg('--record-dir')
 
 let rtmpUrl = customRtmp
 if (!rtmpUrl && platform && key) {
@@ -85,7 +98,8 @@ if (!ip || !rtmpUrl) {
 
 Opsiyonel:
   --mic esp32|pc|none  Ses kaynagi (varsayilan: esp32)
-  --mic-device default PulseAudio/PipeWire mikrofon adi (varsayilan: default)
+  --mic-device default macOS mikrofon numarasi veya Linux PulseAudio/PipeWire kaynak adi
+  --record-dir <DIZIN> Yayinla birlikte bu dizine MKV kaydi olusturur
   --token <TOKEN>      API erisim anahtari (veya OVMUX_TOKEN ortam degiskeni)
   --port 80            HTTP kontrol portu (varsayilan: 80)
   --stream-port 81     MJPEG stream portu (varsayilan: port + 1)
@@ -123,9 +137,12 @@ const ffmpegArgs: string[] = [
 ]
 
 if (micMode === 'pc') {
+  const inputFormat = process.platform === 'darwin' ? 'avfoundation' : 'pulse'
+  const inputDevice = inputFormat === 'avfoundation' ? `:${micDevice}` : micDevice
   console.log(`Video kaynagi : ${videoUrl}`)
-  console.log(`Ses kaynagi   : Bilgisayar / Bluetooth mikrofonu (pulse:${micDevice})`)
-  ffmpegArgs.push('-thread_queue_size', '512', '-f', 'pulse', '-i', micDevice)
+  console.log(`Ses kaynagi   : Bilgisayar / Bluetooth mikrofonu (${inputFormat}:${micDevice})`)
+  if (inputFormat === 'pulse') ffmpegArgs.push('-thread_queue_size', '512')
+  ffmpegArgs.push('-f', inputFormat, '-i', inputDevice)
 } else if (micMode === 'none') {
   console.log(`Video kaynagi : ${videoUrl}`)
   console.log('Ses kaynagi   : Sessiz (anullsrc)')
@@ -152,9 +169,27 @@ ffmpegArgs.push(
   '-b:a', '128k',
   '-ar', '44100',
   '-ac', '1',
-  '-f', 'flv',
-  rtmpUrl,
 )
+
+if (recordDir) {
+  try {
+    const directory = resolve(recordDir)
+    mkdirSync(directory, { recursive: true })
+    const session = mkdtempSync(join(directory, 'ovmux-'))
+    const recording = join(session, 'stream.mkv')
+    const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'"
+    console.log(`Yerel kayit   : ${recording}`)
+    ffmpegArgs.push(
+      '-map', '0:v:0', '-map', '1:a:0', '-flags', '+global_header', '-f', 'tee',
+      `[f=matroska]${quote(recording)}|[f=flv:onfail=ignore:flvflags=no_duration_filesize]${quote(rtmpUrl)}`,
+    )
+  } catch (error) {
+    console.error(`Kayit dizini hazirlanamadi: ${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
+  }
+} else {
+  ffmpegArgs.push('-f', 'flv', rtmpUrl)
+}
 
 const child = spawn('ffmpeg', ffmpegArgs, { stdio: 'inherit' })
 child.on('error', (err) => {
@@ -166,4 +201,7 @@ child.on('error', (err) => {
   }
   process.exit(1)
 })
-child.on('exit', (code) => process.exit(code ?? 0))
+child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => child.kill(signal))
+}

@@ -1,0 +1,11 @@
+{
+  "name": "ovmux-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "server.ts",
+  "scripts": {
+    "build": "geatsc",
+    "start": "node server.ts"
+  }
+}

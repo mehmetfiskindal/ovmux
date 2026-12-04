@@ -6,7 +6,16 @@
 
 [English](README.md) | [Türkçe](README.tr.md) | [Hızlı Başvuru (Cheatsheet)](CHEATSHEET.md)
 
-**OvMux**, ekransız (**headless**) AI-Thinker **ESP32-CAM (ESP-32S)** kartı için **GeaStack Embedded** (`geatsc`) ve **ESP-IDF** tabanlı WiFi canlı video & ses yayın yazılımıdır. Yüksek FPS MJPEG canlı akış, opsiyonel 3.5mm analog ses yakalama, MicroSD kayıt, Bluetooth kulaklık mikrofonuyla birleşik `.mp4` kaydedip otomatik SD karta yükleme (`npm run record`), dahili web kontrol paneli ve **YouTube Live / Twitch / Kick / Facebook Live** için Node.js + FFmpeg RTMP yayın köprüsü içerir.
+**OvMux**, **AI-Thinker ESP32-CAM** veya **Camera Module 2.1 (IMX219) takılı Raspberry Pi 4** üzerinden görüntü aktarır. Node.js ve FFmpeg yayın köprüsü, kamera görüntüsünü kulaklık mikrofonuyla birleştirip RTMP üzerinden H.264 ve AAC olarak yayınlayabilir ve eşzamanlı yerel MKV kaydı alabilir.
+
+## Platform desteği ve GeaStack
+
+| Platform | Çalışma ortamı ve özellikler |
+| --- | --- |
+| **ESP32-CAM** | GeaStack Embedded (`geatsc`), TypeScript kontrol kodunu ESP-IDF için C++’a derler. Cihaz yazılımı OV2640 akışı, web kontrol paneli, isteğe bağlı analog ses ve MicroSD kaydı sunar. `npm run record` birleşik MP4 dosyasını kameranın MicroSD kartına yükleyebilir. |
+| **Raspberry Pi 4** | Ekransız Python sunucusu `rpicam-vid` ile 720p 15 fps MJPEG akışı, tarayıcı önizlemesi ve JPEG kare yakalama sunar. Mac, akışı RTMP’ye gönderebilir ve kendi diskine veya bağlı bir diske kaydedebilir. Yerel GeaStack Raspberry Pi OS uyarlaması bekliyor. |
+
+Kurulum, SSH üzerinden önizleme, eşzamanlı yayın ve kayıt ile macOS Dikte kullanarak Türkçe kulaklık komutu provası için [Raspberry Pi kılavuzuna](raspberry-pi/README.md) bak. Aşağıdaki donanım ve cihaz yazılımı adımları ESP32-CAM içindir.
 
 ![ESP32-CAM Bağlantı ve Hızlı Başvuru Şeması](docs/esp32cam-cheatsheet.png)
 
@@ -173,6 +182,8 @@ Cihaz WiFi'ye bağlandıktan sonra `npm run monitor` çıktısından IP adresini
   ```
 
 ## HTTP & API Adresleri
+
+Bu uç noktalar ESP32-CAM cihaz yazılımına aittir. Raspberry Pi sunucusu kendi döngü arayüzünde `/`, `/stream`, `/capture` ve `/api/status` uç noktalarını sunar.
 
 | Adres | Metod | İşlev |
 | --- | --- | --- |
